@@ -1,0 +1,81 @@
+# AGENTS.md
+
+本文件记录本项目的长期背景与协作约定，供后续开发（包括 AI 助手）参考。用户使用中文交流，回复与项目文档保持中文。
+
+## 项目简介
+
+VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更新上海交通大学水源社区（shuiyuan.sjtu.edu.cn，Discourse）的主题首帖。UI 与提示文案全部使用中文。
+
+## 常用命令
+
+- `npm install`：安装依赖
+- `npm run typecheck`：TypeScript 类型检查
+- `npm run build`：esbuild 开发构建（含 sourcemap）
+- `npm run watch`：监听构建
+- `npm run package`：生产构建并用 vsce 打包出 `vscode-shuiyuan-*.vsix`
+
+提交前至少执行 `npm run typecheck && npm run build`；发布前执行 `npm run package`。
+调试：用 VS Code 打开仓库根目录，按 F5 启动扩展开发宿主，会自动打开 `test-workspace`。
+
+## 必须遵守的约定
+
+1. **插件只处理 `.shuiyuan` 文件**。文件识别、标题栏按钮、快捷键、资源管理器右键菜单、图片插入都只针对 `.shuiyuan`；**不得改变 `.md` 的编辑、预览、快捷键或菜单行为**（用户明确要求）。新增功能时不要为 `.md` 增加任何入口或写入逻辑。
+2. **不要移除 `.vscode/settings.json` 中的 `"debug.javascript.enableNetworkView": false`**。这是规避 VS Code 1.139+ 中 js-debug Network 视图导致扩展宿主以 code 134 崩溃的绕过方案（[microsoft/vscode#336233](https://github.com/microsoft/vscode/issues/336233)）。若 F5 闪退，先确认该设置仍在、且 VS Code 打开的是仓库根目录；也可让用户把该设置加到用户设置。
+3. **预览图标与 VS Code Markdown 的「Open Preview to the Side」保持一致**：使用 codicon `open-preview`（分栏 + 放大镜）的形状，light `#424242`、dark `#C5C5C5`。
+4. **发布设置集中填写**：标题、分类、标签在发布时弹出的设置窗口中填写；新建主题必须选择分类；更新时分类可选「保持原分类」。标题预填优先级：frontmatter `title` → 正文第一个一级标题 → 文件名。
+5. **更新已有主题用快照 diff**：依据 workspaceState 快照判断标题/分类/标签是否变化，只有变化时才 `PUT /t/{topic_id}.json`；缺省字段不覆盖，避免误清空分类或标签。
+6. **写回容错**：发布成功但写回 frontmatter 失败时，提示手动补充 `topic_id`/`post_id`，不要抛错，避免用户再次发布造成重复主题。
+7. **鉴权安全**：使用 Discourse 设备码授权（Device Authorization Grant）；API Key 与私钥只存 VS Code SecretStorage，任何日志/提示都不得输出 key 或私钥。
+8. **界面与错误文案用中文**；水源服务端返回的错误（如 422 的 `errors`）原样展示，不硬编码长度/标签规则。
+9. **网络与限流**：扩展宿主的 fetch 不读取系统代理；分类和 emoji 使用会话缓存，发布流程加单飞保护，注意水源约 60 次/分钟的限流。
+10. **代码风格**：保持精简，不写无意义注释；不做与当前任务无关的重构；新增依赖前先确认必要性。
+11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@某某某` 之类的占位。
+
+## 架构速览
+
+- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` 上下文键
+- `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
+- `src/api.ts`：Discourse API 封装、分类/emoji 缓存、错误归一化
+- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口
+- `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
+- `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
+- `src/postFile.ts`：`.shuiyuan` 文件识别、新建帖子、按 topic_id 查找本地文件
+- `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
+- `src/upload.ts`：上传图片并插入 `upload://` 链接（仅 `.shuiyuan`）
+- `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
+- `test-workspace/水源/示例主题.shuiyuan`：F5 调试与预览回归样例
+
+## 文件格式
+
+```yaml
+---
+shuiyuan: true
+title: 标题
+category_id: 32        # 或 category: 中文分类名
+tags: [标签1, 标签2]
+topic_id: 12345        # 首次发布后自动写入
+post_id: 67890         # 首次发布后自动写入
+url: https://shuiyuan.sjtu.edu.cn/t/12345
+---
+正文 Markdown……
+```
+
+没有 frontmatter 的 `.shuiyuan` 草稿也可直接发布，发布时会自动补全。
+
+## 快捷键
+
+- `Ctrl+Alt+P`（mac `Cmd+Alt+P`）：发布 / 更新
+- `Ctrl+Alt+V`（mac `Cmd+Alt+V`）：水源预览
+- `Ctrl+Alt+U`（mac `Cmd+Alt+U`）：上传图片
+
+## 已知限制与 Roadmap
+
+- 仅支持主题首帖，不支持回帖。
+- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]` 子集。
+- BBCode 自动补全、emoji 短码补全计划在后续版本实现，当前版本不实现。
+- 图片超过 25MB 会在本地拦截；`upload://` 仅发布后在论坛端渲染（预览通过站点短链显示）。
+
+## 仓库与提交
+
+- `.gitignore` 已忽略 `node_modules/`、`dist/`、`*.vsix`、日志与系统临时文件；`dist/` 不提交。
+- 仓库首次提交由用户完成；除非用户明确要求，不要执行 `git commit` / `git push`。

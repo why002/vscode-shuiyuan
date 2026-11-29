@@ -1,0 +1,324 @@
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly messages: string[],
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export interface AuthHeadersProvider {
+  headers(): Record<string, string>;
+}
+
+export interface CategoryChoice {
+  id: number;
+  name: string;
+  label: string;
+}
+
+export interface CreatedTopic {
+  postId: number;
+  topicId: number;
+  url: string;
+}
+
+export interface TopicMeta {
+  title: string;
+  slug?: string;
+  categoryId?: number;
+  tags: string[];
+  firstPost: { id: number; raw?: string };
+}
+
+export interface MyTopic {
+  id: number;
+  title: string;
+  createdAt?: string;
+}
+
+export interface UploadResult {
+  shortUrl: string;
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  json?: unknown;
+  form?: FormData;
+}
+
+const USER_AGENT = 'vscode-shuiyuan/0.1.0';
+
+export class DiscourseApi {
+  private categoriesPromise?: Promise<CategoryChoice[]>;
+  private emojisPromise?: Promise<Map<string, string>>;
+
+  constructor(
+    private readonly getSiteUrl: () => string,
+    private readonly auth: AuthHeadersProvider,
+    private readonly log: (message: string) => void,
+  ) {}
+
+  private get site(): string {
+    return this.getSiteUrl();
+  }
+
+  invalidateCaches(): void {
+    this.categoriesPromise = undefined;
+    this.emojisPromise = undefined;
+  }
+
+  async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'User-Agent': USER_AGENT,
+      ...this.auth.headers(),
+    };
+
+    let body: FormData | string | undefined;
+    if (options.json !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(options.json);
+    } else if (options.form) {
+      body = options.form;
+    }
+
+    const method = options.method ?? (body ? 'POST' : 'GET');
+
+    let response: Response;
+    try {
+      response = await fetch(`${this.site}${path}`, { method, headers, body: body as never });
+    } catch (error) {
+      throw new ApiError(0, [], `无法连接水源：${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    const text = await response.text();
+    let data: unknown;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = undefined;
+      }
+    }
+
+    if (!response.ok) {
+      const errors = Array.isArray((data as { errors?: unknown })?.errors)
+        ? ((data as { errors: unknown[] }).errors.map(String))
+        : [];
+      this.log(`${method} ${path} -> HTTP ${response.status}${errors.length ? `：${errors.join('；')}` : ''}`);
+      throw new ApiError(response.status, errors, errors.join('；') || `请求失败（HTTP ${response.status}）`);
+    }
+
+    return data as T;
+  }
+
+  async getCurrentUser(): Promise<{ username?: string } | undefined> {
+    try {
+      const data = await this.request<{ current_user?: { username?: string } }>('/session/current.json');
+      return data?.current_user;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async getCategories(force = false): Promise<CategoryChoice[]> {
+    if (force || !this.categoriesPromise) {
+      this.categoriesPromise = this.fetchCategories().catch((error) => {
+        this.categoriesPromise = undefined;
+        throw error;
+      });
+    }
+    return this.categoriesPromise;
+  }
+
+  private async fetchCategories(): Promise<CategoryChoice[]> {
+    const data = await this.request<{ categories?: Array<{ id: number; name: string; parent_category_id?: number }> }>('/site.json');
+    const categories = Array.isArray(data?.categories) ? data.categories : [];
+    const byId = new Map<number, string>();
+    for (const category of categories) {
+      byId.set(Number(category.id), String(category.name ?? ''));
+    }
+    const choices: CategoryChoice[] = [];
+    for (const category of categories) {
+      const id = Number(category.id);
+      if (!Number.isFinite(id)) {
+        continue;
+      }
+      const name = String(category.name ?? '');
+      const parentName = category.parent_category_id ? byId.get(Number(category.parent_category_id)) : undefined;
+      choices.push({ id, name, label: parentName ? `${parentName} / ${name}` : name });
+    }
+    return choices.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+  }
+
+  async getEmojis(): Promise<Map<string, string>> {
+    if (!this.emojisPromise) {
+      this.emojisPromise = this.fetchEmojis().catch((error) => {
+        this.emojisPromise = undefined;
+        throw error;
+      });
+    }
+    return this.emojisPromise;
+  }
+
+  private async fetchEmojis(): Promise<Map<string, string>> {
+    const data = await this.request<Record<string, Array<{ name?: string; url?: string }>>>('/emojis.json');
+    const map = new Map<string, string>();
+    for (const group of Object.values(data ?? {})) {
+      if (!Array.isArray(group)) {
+        continue;
+      }
+      for (const emoji of group) {
+        if (emoji?.name && emoji?.url) {
+          map.set(String(emoji.name), String(emoji.url));
+        }
+      }
+    }
+    return map;
+  }
+
+  async createTopic(input: { title: string; raw: string; categoryId?: number; tags: string[] }): Promise<CreatedTopic> {
+    const payload: Record<string, unknown> = { title: input.title, raw: input.raw };
+    if (input.categoryId) {
+      payload.category = input.categoryId;
+    }
+    if (input.tags.length > 0) {
+      payload.tags = input.tags;
+    }
+    const data = await this.request<{ id?: number; topic_id?: number; topic_slug?: string }>('/posts.json', {
+      method: 'POST',
+      json: payload,
+    });
+    const postId = Number(data?.id);
+    const topicId = Number(data?.topic_id);
+    if (!postId || !topicId) {
+      throw new ApiError(0, [], '水源返回的数据缺少帖子 ID');
+    }
+    const slug = data?.topic_slug ? String(data.topic_slug) : '';
+    return {
+      postId,
+      topicId,
+      url: `${this.site}/t/${slug ? `${encodeURIComponent(slug)}/` : ''}${topicId}`,
+    };
+  }
+
+  async updatePost(postId: number, raw: string): Promise<void> {
+    await this.request(`/posts/${postId}.json`, { method: 'PUT', json: { post: { raw } } });
+  }
+
+  async updateTopic(topicId: number, meta: { title?: string; categoryId?: number; tags?: string[] }): Promise<void> {
+    const payload: Record<string, unknown> = {};
+    if (meta.title) {
+      payload.title = meta.title;
+    }
+    if (meta.categoryId) {
+      payload.category_id = meta.categoryId;
+    }
+    if (meta.tags) {
+      payload.tags = meta.tags;
+    }
+    if (Object.keys(payload).length === 0) {
+      return;
+    }
+    await this.request(`/t/${topicId}.json`, { method: 'PUT', json: payload });
+  }
+
+  async getTopic(topicId: number): Promise<TopicMeta> {
+    const data = await this.request<{
+      title?: string;
+      slug?: string;
+      category_id?: number;
+      tags?: string[];
+      post_stream?: { posts?: Array<{ id?: number; raw?: string }> };
+    }>(`/t/${topicId}.json`);
+    const first = data?.post_stream?.posts?.[0];
+    if (!first?.id) {
+      throw new ApiError(404, [], '未找到该主题');
+    }
+    const firstPostId = Number(first.id);
+    let raw = typeof first.raw === 'string' ? first.raw : undefined;
+    if (raw === undefined) {
+      try {
+        const post = await this.request<{ raw?: string }>(`/posts/${firstPostId}.json`);
+        if (typeof post?.raw === 'string') {
+          raw = post.raw;
+        }
+      } catch {
+        // 无权读取正文时保留 undefined，由调用方提示
+      }
+    }
+    return {
+      title: String(data?.title ?? ''),
+      slug: data?.slug ? String(data.slug) : undefined,
+      categoryId: data?.category_id ? Number(data.category_id) : undefined,
+      tags: Array.isArray(data?.tags) ? data.tags.map(String) : [],
+      firstPost: { id: firstPostId, raw },
+    };
+  }
+
+  async getPost(postId: number): Promise<{ topic_id?: number; raw?: string }> {
+    return this.request<{ topic_id?: number; raw?: string }>(`/posts/${postId}.json`);
+  }
+
+  async listMyTopics(username: string): Promise<MyTopic[]> {
+    const encoded = encodeURIComponent(username);
+    try {
+      const data = await this.request<{ topic_list?: { topics?: unknown[] }; topics?: unknown[] }>(`/topics/created-by/${encoded}.json`);
+      return mapTopics(data?.topic_list?.topics ?? data?.topics ?? []);
+    } catch (error) {
+      if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 403)) {
+        throw error;
+      }
+      const data = await this.request<{ topics?: unknown[]; user_actions?: unknown[] }>(`/u/${encoded}/activity/topics.json`);
+      return mapTopics(data?.topics ?? data?.user_actions ?? []);
+    }
+  }
+
+  async uploadImage(bytes: Uint8Array, fileName: string, mime: string): Promise<UploadResult> {
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type: mime }), fileName);
+    form.append('upload_type', 'composer');
+    form.append('type', 'composer');
+    const data = await this.request<{ short_url?: string; url?: string; markdown?: string }>('/uploads.json', {
+      method: 'POST',
+      form,
+    });
+    if (data?.short_url) {
+      return { shortUrl: String(data.short_url) };
+    }
+    const markdown = String(data?.markdown ?? '');
+    const match = /\((upload:\/\/[^)]+)\)/.exec(markdown);
+    if (match) {
+      return { shortUrl: match[1] };
+    }
+    if (data?.url) {
+      return { shortUrl: String(data.url) };
+    }
+    throw new ApiError(0, [], '上传成功但未返回图片链接');
+  }
+
+  async revokeKey(): Promise<void> {
+    try {
+      await this.request('/user-api-key/revoke', { method: 'POST' });
+    } catch (error) {
+      this.log(`吊销 API Key 失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
+function mapTopics(items: unknown[]): MyTopic[] {
+  const topics: MyTopic[] = [];
+  for (const item of items ?? []) {
+    const record = item as { id?: unknown; topic_id?: unknown; title?: unknown; created_at?: unknown };
+    const id = Number(record?.id ?? record?.topic_id);
+    const title = String(record?.title ?? '');
+    if (Number.isFinite(id) && id > 0 && title) {
+      topics.push({ id, title, createdAt: record?.created_at ? String(record.created_at) : undefined });
+    }
+  }
+  return topics;
+}

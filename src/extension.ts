@@ -1,0 +1,234 @@
+import * as vscode from 'vscode';
+import { DiscourseApi } from './api';
+import { AuthService, ensureLoggedIn } from './auth';
+import { getSiteUrl } from './config';
+import { showApiError } from './errors';
+import { parseFrontmatter, writeFrontmatter } from './frontmatter';
+import { createNewTopicFile, isPostFile, resolveDocument } from './postFile';
+import { PreviewManager } from './preview';
+import { Publisher } from './publish';
+import { Puller } from './pull';
+import { StatusBar } from './statusBar';
+import { uploadImageCommand } from './upload';
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const output = vscode.window.createOutputChannel('水源');
+  const log = (message: string) => output.appendLine(`[${new Date().toLocaleTimeString()}] ${message}`);
+  context.subscriptions.push(output);
+  log('水源扩展已启动');
+
+  const auth = new AuthService(context, log);
+  await auth.initialize();
+  const api = new DiscourseApi(getSiteUrl, auth, log);
+  const publisher = new Publisher(context, auth, api, log);
+  const puller = new Puller(context, auth, api, log);
+  const preview = new PreviewManager(context, api, auth, log);
+
+  const statusBar = new StatusBar();
+  statusBar.update(auth.state());
+  context.subscriptions.push(
+    auth,
+    statusBar,
+    auth.onDidChange((state) => {
+      statusBar.update(state);
+      preview.resetEmojiCache();
+    }),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('shuiyuan.login', async () => {
+      try {
+        await auth.login();
+      } catch {
+        // 登录流程内部已提示错误
+      }
+    }),
+    vscode.commands.registerCommand('shuiyuan.logout', async () => {
+      if (!auth.isLoggedIn) {
+        await vscode.window.showInformationMessage('当前未登录水源');
+        return;
+      }
+      const choice = await vscode.window.showWarningMessage('确定要退出水源登录吗？', { modal: true }, '退出');
+      if (choice !== '退出') {
+        return;
+      }
+      await api.revokeKey();
+      await auth.clear();
+      await vscode.window.showInformationMessage('已退出水源登录');
+    }),
+    vscode.commands.registerCommand('shuiyuan.newTopic', () => newTopicCommand()),
+    vscode.commands.registerCommand('shuiyuan.publish', (arg?: unknown) => publisher.publish(arg)),
+    vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
+    vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
+    vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
+    vscode.commands.registerCommand('shuiyuan.uploadImage', () => uploadImageCommand(auth, api, log)),
+    vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
+    vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
+    vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth)),
+  );
+
+  const refreshContext = async (): Promise<void> => {
+    const editor = vscode.window.activeTextEditor;
+    let isPost = false;
+    if (editor) {
+      try {
+        isPost = await isPostFile(editor.document);
+      } catch {
+        isPost = false;
+      }
+    }
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.isPostFile', isPost);
+  };
+
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      void refreshContext();
+      void preview.onActiveEditorChanged(editor);
+    }),
+    vscode.workspace.onDidOpenTextDocument(() => void refreshContext()),
+    vscode.workspace.onDidChangeTextDocument((event) => preview.onDocumentChanged(event.document)),
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      void refreshContext();
+      preview.onDocumentSaved(document);
+    }),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      void refreshContext();
+      preview.onDocumentClosed(document);
+    }),
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (!event.affectsConfiguration('shuiyuan')) {
+        return;
+      }
+      api.invalidateCaches();
+      preview.resetEmojiCache();
+      await auth.initialize();
+      statusBar.update(auth.state());
+      await refreshContext();
+    }),
+    preview,
+  );
+
+  await refreshContext();
+}
+
+export function deactivate(): void {
+  // 所有资源通过 context.subscriptions 释放
+}
+
+async function newTopicCommand(): Promise<void> {
+  const name = await vscode.window.showInputBox({
+    title: '新建水源帖子',
+    prompt: '输入文件名（标题、分类、标签在发布设置里填写）',
+    value: '新主题',
+    validateInput: (value) => (value.trim() ? undefined : '文件名不能为空'),
+  });
+  if (!name?.trim()) {
+    return;
+  }
+
+  try {
+    await createNewTopicFile(name.trim());
+    await vscode.window.showInformationMessage(
+      '帖子文件已创建。写作完成后按 Ctrl+Alt+P 打开发布设置，填写标题、分类和标签。',
+    );
+  } catch (error) {
+    await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function selectCategoryCommand(auth: AuthService, api: DiscourseApi, log: (message: string) => void): Promise<void> {
+  const document = await resolveDocument();
+  if (!document) {
+    await vscode.window.showWarningMessage('请先打开一个 .shuiyuan 帖子文件');
+    return;
+  }
+  if (!(await isPostFile(document))) {
+    await vscode.window.showWarningMessage('当前文件不是水源帖子（.shuiyuan）');
+    return;
+  }
+  try {
+    parseFrontmatter(document.getText());
+  } catch (error) {
+    await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+    return;
+  }
+  if (!(await ensureLoggedIn(auth))) {
+    return;
+  }
+
+  try {
+    const categories = await api.getCategories();
+    if (categories.length === 0) {
+      await vscode.window.showWarningMessage('没有可用的分类');
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(
+      categories.map((category) => ({ label: category.label, description: `ID ${category.id}`, id: category.id })),
+      { title: '选择分类', placeHolder: '写入当前文件的 frontmatter' },
+    );
+    if (!pick) {
+      return;
+    }
+    await writeFrontmatter(document, { shuiyuan: true, category_id: pick.id });
+    await vscode.window.showInformationMessage(`已设置分类：${pick.label}`);
+  } catch (error) {
+    await showApiError(error, auth, log);
+  }
+}
+
+async function openTopicInBrowser(): Promise<void> {
+  const document = await resolveDocument();
+  if (!document) {
+    await vscode.window.showWarningMessage('请先打开一个帖子文件');
+    return;
+  }
+  let data: Record<string, unknown> = {};
+  try {
+    data = parseFrontmatter(document.getText()).data;
+  } catch {
+    data = {};
+  }
+  const url =
+    typeof data.url === 'string' && data.url
+      ? data.url
+      : Number(data.topic_id) > 0
+        ? `${getSiteUrl()}/t/${Number(data.topic_id)}`
+        : undefined;
+  if (!url) {
+    await vscode.window.showWarningMessage('当前文件还没有关联水源主题');
+    return;
+  }
+  await vscode.env.openExternal(vscode.Uri.parse(url));
+}
+
+async function showStatusMenu(auth: AuthService): Promise<void> {
+  interface MenuItem extends vscode.QuickPickItem {
+    action: string;
+  }
+
+  const items: MenuItem[] = [];
+  if (auth.isLoggedIn) {
+    items.push({
+      label: '$(sign-out) 退出登录',
+      description: auth.getUsername() ?? '',
+      action: 'shuiyuan.logout',
+    });
+  } else {
+    items.push({ label: '$(sign-in) 登录水源', action: 'shuiyuan.login' });
+  }
+  items.push(
+    { label: '$(new-file) 新建主题', action: 'shuiyuan.newTopic' },
+    { label: '$(cloud-upload) 发布 / 更新当前主题', action: 'shuiyuan.publish' },
+    { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
+    { label: '$(file-media) 上传图片', action: 'shuiyuan.uploadImage' },
+    { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
+    { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
+    { label: '$(symbol-namespace) 选择分类', action: 'shuiyuan.selectCategory' },
+    { label: '$(globe) 在浏览器打开主题', action: 'shuiyuan.openInBrowser' },
+  );
+
+  const pick = await vscode.window.showQuickPick(items, { title: '水源社区' });
+  if (pick) {
+    await vscode.commands.executeCommand(pick.action);
+  }
+}

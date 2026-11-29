@@ -1,0 +1,90 @@
+# 水源社区（VS Code 扩展）
+
+在 VS Code 里撰写、预览、发布和更新上海交通大学水源社区（shuiyuan.sjtu.edu.cn，Discourse）的主题。
+
+## 功能
+
+- **`.shuiyuan` 专用格式**：注册自定义语言，frontmatter 使用 YAML 语法、正文使用 Markdown 语法高亮；插件只处理 `.shuiyuan` 文件，`.md` 的编辑、预览和快捷键行为完全不受影响。
+- **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[spoiler]`、`[details]`、`[quote]`、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
+- **浏览器授权登录**：使用 Discourse 设备码授权流程，无需手动复制 API Key，登录信息保存在 VS Code SecretStorage。
+- **发布设置窗口**：发布/更新时弹出一个窗口，集中填写标题、分类、标签；标题默认用 frontmatter `title`、正文一级标题或文件名预填，确认后发布。
+- **新建主题**：只需输入文件名即可创建 `.shuiyuan` 草稿，标题、分类、标签留到发布时再填。
+- **发布 / 更新**：首次发布自动创建主题并把标题、分类、标签以及 `topic_id`、`post_id`、`url` 写回文件；之后修改正文再发布即为更新。
+- **拉取我的主题**：从最近主题列表或主题链接 / ID 把正文拉取到本地文件，方便继续编辑。
+- **图片上传**：选择本地图片上传到水源，并在光标处插入 Markdown 图片链接。
+- 分类选择、在浏览器打开主题、状态栏快捷菜单、标题栏按钮与快捷键。
+
+## 使用
+
+1. 打开一个工作区文件夹。
+2. 运行「水源: 登录（浏览器授权）」，在浏览器中登录并授权页面显示的设备码。
+3. 运行「水源: 新建主题」（或手动创建 `水源/xxx.shuiyuan`），写作。新建文件只需 `shuiyuan: true` 的 frontmatter。
+4. 按 `Ctrl+Alt+V`（macOS `Cmd+Alt+V`）打开水源风格预览；编辑时自动刷新。
+5. 点击编辑器标题栏的发布图标，或按 `Ctrl+Alt+P`（macOS `Cmd+Alt+P`），在弹出的设置窗口中确认标题、分类、标签后发布。
+6. 图片：按 `Ctrl+Alt+U` 选择本地图片上传并插入链接。
+
+## 文件格式
+
+文件扩展名 `.shuiyuan`（插件不处理 `.md`）。新建文件只包含：
+
+```markdown
+---
+shuiyuan: true
+---
+
+正文……
+```
+
+发布时在弹出的设置窗口集中填写标题、分类、标签，成功后自动写回 frontmatter（`title`、`category_id`、`tags`、`topic_id`、`post_id`、`url`）。已有字段仅作为发布窗口的预填值：
+
+```markdown
+---
+shuiyuan: true
+title: 标题
+category_id: 32        # 或 category: 分类中文名
+tags: [标签1, 标签2]
+topic_id: 12345        # 首次发布后自动写入
+post_id: 67890         # 首次发布后自动写入
+url: https://shuiyuan.sjtu.edu.cn/t/12345
+---
+正文 Markdown……
+```
+
+- 扩展名为 `.shuiyuan` 的文件会被识别为水源帖子；没有 frontmatter 的草稿也可直接发布，frontmatter 会自动补全。
+- 只有本人发布且仍可编辑的主题能拉取到正文。
+
+## 配置
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `shuiyuan.siteUrl` | `https://shuiyuan.sjtu.edu.cn` | 水源站点地址 |
+| `shuiyuan.postsFolder` | `水源` | 帖子文件存放目录 |
+| `shuiyuan.defaultCategory` | 空 | 默认分类 ID 或中文名称 |
+
+## 预览说明
+
+- 预览 HTML 由本地 markdown-it 渲染（Discourse 同源引擎），样式为水源 `.cooked` 风格的本地近似，正文内容与网页基本一致。
+- emoji 图片需要登录后从站点 `/emojis.json` 拉取；未登录时 `:短码:` 保持原文。
+- `upload://` 图片会自动解析为水源短链地址，可在预览中显示。
+- 暂不支持：onebox 卡片、hashtag、KaTeX 数学公式、代码语法高亮（highlight.js）。
+- BBCode 目前支持 `[quote]`、`[spoiler]`、`[details]` 子集；**BBCode 自动补全、emoji 短码补全计划在后续版本提供**。
+
+## 已知限制
+
+- 仅支持主题（首帖）的写作与更新，暂不支持回帖。
+- 扩展宿主的网络请求不读取系统代理设置；若需要代理，请让 VS Code 本身可以直连水源。
+- 水源接口限流约每分钟 60 次请求，分类与 emoji 列表会在当前会话中缓存。
+- 标题长度、标签、分类权限等限制以水源服务端返回的错误为准。
+
+## 开发
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm run package   # 生成 .vsix
+```
+
+调试：用 VS Code 打开本仓库，按 F5 启动扩展开发宿主（会自动打开 `test-workspace`）。
+
+> 仓库的 `.vscode/settings.json` 已设置 `"debug.javascript.enableNetworkView": false`，用于规避 VS Code 1.139–1.147 中 js-debug Network 视图导致扩展宿主以 code 134 崩溃的已知问题（[microsoft/vscode#336233](https://github.com/microsoft/vscode/issues/336233)）。

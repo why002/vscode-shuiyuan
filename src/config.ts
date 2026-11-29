@@ -1,0 +1,22 @@
+import * as vscode from 'vscode';
+
+export const DEFAULT_SITE_URL = 'https://shuiyuan.sjtu.edu.cn';
+
+export function normalizeSiteUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+export function getSiteUrl(): string {
+  const configured = vscode.workspace.getConfiguration('shuiyuan').get<string>('siteUrl', DEFAULT_SITE_URL);
+  return normalizeSiteUrl(configured) || DEFAULT_SITE_URL;
+}
+
+export function getPostsFolder(): string {
+  const folder = vscode.workspace.getConfiguration('shuiyuan').get<string>('postsFolder', '水源');
+  return folder.trim() || '水源';
+}
+
+export function getDefaultCategory(): string {
+  const value = vscode.workspace.getConfiguration('shuiyuan').get<string | number>('defaultCategory', '');
+  return String(value ?? '').trim();
+}

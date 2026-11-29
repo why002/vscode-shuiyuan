@@ -1,0 +1,270 @@
+{
+  "name": "vscode-shuiyuan",
+  "displayName": "水源社区",
+  "description": "在 VS Code 中撰写、预览、发布与更新上海交通大学水源社区主题",
+  "version": "0.1.0",
+  "publisher": "shuiyuan",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "shuiyuan",
+    "sjtu",
+    "discourse",
+    "水源",
+    "markdown"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "typecheck": "tsc --noEmit",
+    "vscode:prepublish": "node esbuild.js --production",
+    "package": "vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0",
+    "markdown-it-footnote": "^4.0.0",
+    "yaml": "^2.5.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "shuiyuan",
+        "aliases": [
+          "水源帖子",
+          "Shuiyuan Post"
+        ],
+        "extensions": [
+          ".shuiyuan"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./resources/icons/light/shuiyuan.svg",
+          "dark": "./resources/icons/dark/shuiyuan.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "shuiyuan",
+        "scopeName": "source.shuiyuan",
+        "path": "./syntaxes/shuiyuan.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "shuiyuan.login",
+        "title": "登录（浏览器授权）",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.logout",
+        "title": "退出登录",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.newTopic",
+        "title": "新建主题",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.publish",
+        "title": "发布 / 更新主题",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/publish.svg",
+          "dark": "resources/icons/dark/publish.svg"
+        }
+      },
+      {
+        "command": "shuiyuan.preview",
+        "title": "预览（水源渲染）",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/preview.svg",
+          "dark": "resources/icons/dark/preview.svg"
+        }
+      },
+      {
+        "command": "shuiyuan.pullMine",
+        "title": "拉取我的主题…",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.pullFromLink",
+        "title": "从链接/ID 拉取主题…",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.uploadImage",
+        "title": "上传图片",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/image.svg",
+          "dark": "resources/icons/dark/image.svg"
+        }
+      },
+      {
+        "command": "shuiyuan.selectCategory",
+        "title": "选择分类",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.openInBrowser",
+        "title": "在浏览器打开主题",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.statusMenu",
+        "title": "状态栏菜单",
+        "category": "水源"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "shuiyuan.statusMenu",
+          "when": "false"
+        },
+        {
+          "command": "shuiyuan.publish",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.preview",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.uploadImage",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.openInBrowser",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.selectCategory",
+          "when": "editorLangId == shuiyuan"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "shuiyuan.preview",
+          "when": "shuiyuan.isPostFile",
+          "group": "navigation@9"
+        },
+        {
+          "command": "shuiyuan.publish",
+          "when": "shuiyuan.isPostFile",
+          "group": "navigation@10"
+        },
+        {
+          "command": "shuiyuan.uploadImage",
+          "when": "shuiyuan.isPostFile",
+          "group": "navigation@11"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "shuiyuan.preview",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@1"
+        },
+        {
+          "command": "shuiyuan.publish",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@2"
+        },
+        {
+          "command": "shuiyuan.uploadImage",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@3"
+        },
+        {
+          "command": "shuiyuan.openInBrowser",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@4"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "shuiyuan.publish",
+          "when": "resourceExtname == .shuiyuan",
+          "group": "shuiyuan@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "shuiyuan.publish",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "shuiyuan.isPostFile && editorTextFocus"
+      },
+      {
+        "command": "shuiyuan.preview",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "shuiyuan.isPostFile && editorTextFocus"
+      },
+      {
+        "command": "shuiyuan.uploadImage",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u",
+        "when": "shuiyuan.isPostFile && editorTextFocus"
+      }
+    ],
+    "configurationDefaults": {
+      "[shuiyuan]": {
+        "editor.wordWrap": "on",
+        "editor.quickSuggestions": {
+          "comments": "off",
+          "strings": "off",
+          "other": "off"
+        }
+      }
+    },
+    "configuration": {
+      "title": "水源",
+      "properties": {
+        "shuiyuan.siteUrl": {
+          "type": "string",
+          "default": "https://shuiyuan.sjtu.edu.cn",
+          "description": "水源社区站点地址"
+        },
+        "shuiyuan.postsFolder": {
+          "type": "string",
+          "default": "水源",
+          "description": "存放主题文件的文件夹（相对工作区根目录）"
+        },
+        "shuiyuan.defaultCategory": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "default": "",
+          "description": "默认分类：分类 ID 或中文名称，可留空"
+        }
+      }
+    }
+  }
+}

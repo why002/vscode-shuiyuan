@@ -1,0 +1,26 @@
+---
+shuiyuan: true
+title: 示例：水源 Markdown 写作测试
+tags: []
+---
+
+# 示例主题
+
+这是一段 **Markdown** 预览测试，支持 `行内代码`、~~删除线~~ 和 [链接](https://shuiyuan.sjtu.edu.cn)。
+
+| 功能 | 状态 |
+| --- | --- |
+| 表格 | 支持 |
+| 表情 | :smile: |
+
+> 引用样式与水源一致。
+
+[spoiler]这里是折叠内容，点击或悬停查看。[/spoiler]
+
+[details=点开看更多]
+详情内容，支持 Markdown。
+[/details]
+
+@某某某 你好！
+
+发布前请运行「水源: 选择分类」，或在发布时于弹出的列表中选择分类。

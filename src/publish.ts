@@ -1,0 +1,265 @@
+import * as vscode from 'vscode';
+import * as path from 'node:path';
+import { CategoryChoice, DiscourseApi } from './api';
+import { AuthService, ensureLoggedIn } from './auth';
+import { getDefaultCategory, getSiteUrl } from './config';
+import { showApiError } from './errors';
+import { parseFrontmatter, writeFrontmatter } from './frontmatter';
+import { resolveDocument } from './postFile';
+import { PublishDialog, PublishFormValues } from './publishDialog';
+
+interface TopicMetaSnapshot {
+  title: string;
+  categoryId?: number;
+  tags: string[];
+}
+
+export class Publisher {
+  private dialog?: PublishDialog;
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly auth: AuthService,
+    private readonly api: DiscourseApi,
+    private readonly log: (message: string) => void,
+  ) {}
+
+  async publish(arg?: unknown): Promise<void> {
+    if (this.revealIfOpen()) {
+      return;
+    }
+
+    const document = await resolveDocument(arg);
+    if (!document) {
+      await vscode.window.showWarningMessage('请先打开一个水源帖子文件');
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = parseFrontmatter(document.getText());
+    } catch (error) {
+      await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (!parsed.body.replace(/\r\n/g, '\n').trim()) {
+      await vscode.window.showErrorMessage('正文为空，无法发布');
+      return;
+    }
+
+    if (!(await ensureLoggedIn(this.auth))) {
+      return;
+    }
+    if (this.revealIfOpen()) {
+      return;
+    }
+
+    let categories: CategoryChoice[];
+    try {
+      categories = await this.api.getCategories();
+    } catch (error) {
+      await showApiError(error, this.auth, this.log);
+      return;
+    }
+    if (categories.length === 0) {
+      await vscode.window.showWarningMessage('没有可用的分类，无法发布');
+      return;
+    }
+
+    const topicId = toPositiveInt(parsed.data.topic_id);
+    const defaults = this.computeDefaults(document, parsed.data, parsed.body, categories);
+    this.log(`打开发布设置窗口（${topicId ? `更新主题 ${topicId}` : '新主题'}）`);
+
+    this.dialog = new PublishDialog({
+      isUpdate: Boolean(topicId),
+      topicId,
+      categories,
+      defaults,
+      allowKeepCategory: Boolean(topicId),
+      onSubmit: (values) => this.submit(document, values),
+      onDispose: () => {
+        this.dialog = undefined;
+      },
+    });
+  }
+
+  private revealIfOpen(): boolean {
+    if (!this.dialog) {
+      return false;
+    }
+    this.dialog.reveal();
+    return true;
+  }
+
+  private async submit(document: vscode.TextDocument, form: PublishFormValues): Promise<void> {
+    const title = form.title.trim();
+    if (!title) {
+      throw new Error('标题不能为空');
+    }
+
+    let parsed;
+    try {
+      parsed = parseFrontmatter(document.getText());
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : String(error));
+    }
+    const raw = parsed.body.replace(/\r\n/g, '\n').trimEnd();
+    if (!raw.trim()) {
+      throw new Error('正文为空，无法发布');
+    }
+
+    const topicId = toPositiveInt(parsed.data.topic_id);
+    const postId = toPositiveInt(parsed.data.post_id);
+
+    if (!topicId) {
+      const created = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `正在发布「${title}」…` },
+        () => this.api.createTopic({ title, raw, categoryId: form.categoryId, tags: form.tags }),
+      );
+
+      const updates: Record<string, unknown> = {
+        shuiyuan: true,
+        title,
+        tags: form.tags,
+        topic_id: created.topicId,
+        post_id: created.postId,
+        url: created.url,
+      };
+      if (form.categoryId) {
+        updates.category_id = form.categoryId;
+      }
+      await this.writeBack(document, updates, `topic_id=${created.topicId} post_id=${created.postId}`);
+
+      await this.context.workspaceState.update(metaKey(created.topicId), {
+        title,
+        categoryId: form.categoryId,
+        tags: form.tags,
+      } satisfies TopicMetaSnapshot);
+
+      this.log(`已创建主题 topic=${created.topicId} post=${created.postId}`);
+      void this.notify('主题已发布', created.url);
+      return;
+    }
+
+    if (!postId) {
+      throw new Error('缺少 post_id，无法更新。请先重新拉取该主题后再编辑');
+    }
+
+    const previous = this.context.workspaceState.get<TopicMetaSnapshot>(metaKey(topicId));
+
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `正在更新「${title}」…` },
+      async () => {
+        await this.api.updatePost(postId, raw);
+
+        const titleChanged = !previous || previous.title !== title;
+        const categoryChanged =
+          form.categoryId !== undefined && (!previous || previous.categoryId !== form.categoryId);
+        const tagsChanged = !previous || JSON.stringify(previous.tags) !== JSON.stringify(form.tags);
+
+        if (!previous || titleChanged || categoryChanged || tagsChanged) {
+          await this.api.updateTopic(topicId, { title, categoryId: form.categoryId, tags: form.tags });
+        }
+
+        await this.context.workspaceState.update(metaKey(topicId), {
+          title,
+          categoryId: form.categoryId ?? previous?.categoryId,
+          tags: form.tags,
+        } satisfies TopicMetaSnapshot);
+      },
+    );
+
+    const updates: Record<string, unknown> = { title, tags: form.tags };
+    if (form.categoryId) {
+      updates.category_id = form.categoryId;
+    }
+    await this.writeBack(document, updates);
+
+    const url =
+      typeof parsed.data.url === 'string' && parsed.data.url
+        ? parsed.data.url
+        : `${getSiteUrl()}/t/${topicId}`;
+    this.log(`已更新主题 topic=${topicId}`);
+    void this.notify('主题已更新', url);
+  }
+
+  private computeDefaults(
+    document: vscode.TextDocument,
+    data: Record<string, unknown>,
+    body: string,
+    categories: CategoryChoice[],
+  ): { title: string; categoryId?: number; tags: string[] } {
+    const frontmatterTitle = typeof data.title === 'string' ? data.title.trim() : '';
+    const heading = /^[ \t]*#[ \t]+(.+?)[ \t]*$/m.exec(body)?.[1]?.trim() ?? '';
+    const fileName = path.basename(document.fileName).replace(/\.(shuiyuan|md)$/i, '');
+    const title = frontmatterTitle || heading || fileName;
+
+    const tags = normalizeTags(data.tags);
+
+    let categoryId = toPositiveInt(data.category_id);
+    if (!categoryId && typeof data.category === 'string') {
+      const name = data.category.trim();
+      categoryId = categories.find((category) => category.label === name || category.name === name)?.id;
+    }
+    if (!categoryId) {
+      const fallback = getDefaultCategory();
+      if (fallback) {
+        const byId = Number(fallback);
+        categoryId = (
+          Number.isFinite(byId)
+            ? categories.find((category) => category.id === byId)
+            : categories.find((category) => category.label === fallback || category.name === fallback)
+        )?.id;
+      }
+    }
+
+    return { title, categoryId, tags };
+  }
+
+  private async writeBack(
+    document: vscode.TextDocument,
+    updates: Record<string, unknown>,
+    hint?: string,
+  ): Promise<void> {
+    try {
+      await writeFrontmatter(document, updates);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`写回 frontmatter 失败：${message}`);
+      await vscode.window.showErrorMessage(
+        `主题已提交，但无法写回本地文件：${message}${hint ? `。请手动补充 ${hint}` : ''}`,
+      );
+    }
+  }
+
+  private async notify(message: string, url: string): Promise<void> {
+    const choice = await vscode.window.showInformationMessage(message, '打开帖子', '复制链接');
+    if (choice === '打开帖子') {
+      await vscode.env.openExternal(vscode.Uri.parse(url));
+    } else if (choice === '复制链接') {
+      await vscode.env.clipboard.writeText(url);
+    }
+  }
+}
+
+function metaKey(topicId: number): string {
+  return `shuiyuan.topicMeta.${topicId}`;
+}
+
+function toPositiveInt(value: unknown): number | undefined {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function normalizeTags(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(/[,，]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}

@@ -1,0 +1,271 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  padding: 28px 32px 72px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--fg);
+  background: var(--bg);
+  word-wrap: break-word;
+}
+
+body.vscode-light {
+  --fg: #1f2328;
+  --bg: #ffffff;
+  --muted: #6b7280;
+  --border: #e3e6eb;
+  --code-bg: #f4f5f7;
+  --link: #0b6bcb;
+  --quote-bg: #f7fafc;
+  --quote-border: #dbe4ee;
+  --table-head: #f7f8fa;
+}
+
+body.vscode-dark {
+  --fg: #e6edf3;
+  --bg: #161b22;
+  --muted: #9aa4b2;
+  --border: #30363d;
+  --code-bg: #21262d;
+  --link: #58a6ff;
+  --quote-bg: #1b2028;
+  --quote-border: #30363d;
+  --table-head: #1f242c;
+}
+
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --fg: #ffffff;
+  --bg: #000000;
+  --muted: #d0d0d0;
+  --border: #6b6b6b;
+  --code-bg: #1a1a1a;
+  --link: #6cb6ff;
+  --quote-bg: #111111;
+  --quote-border: #6b6b6b;
+  --table-head: #1a1a1a;
+}
+
+.cooked {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.cooked > :first-child {
+  margin-top: 0;
+}
+
+.cooked p {
+  margin: 0 0 1em;
+}
+
+.cooked h1,
+.cooked h2,
+.cooked h3,
+.cooked h4,
+.cooked h5,
+.cooked h6 {
+  margin: 1.5em 0 0.6em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cooked h1 {
+  font-size: 1.75em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+
+.cooked h2 {
+  font-size: 1.45em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+
+.cooked h3 {
+  font-size: 1.2em;
+}
+
+.cooked h4 {
+  font-size: 1.05em;
+}
+
+.cooked a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.cooked a:hover {
+  text-decoration: underline;
+}
+
+.cooked a.mention {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.cooked ul,
+.cooked ol {
+  margin: 0 0 1em;
+  padding-left: 1.7em;
+}
+
+.cooked li {
+  margin: 0.25em 0;
+}
+
+.cooked li > p {
+  margin: 0;
+}
+
+.cooked blockquote {
+  margin: 0 0 1em;
+  padding: 0.6em 1em;
+  background: var(--quote-bg);
+  border-left: 4px solid var(--quote-border);
+  border-radius: 0 4px 4px 0;
+}
+
+.cooked blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.cooked code {
+  font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo,
+    monospace;
+  font-size: 0.9em;
+  padding: 0.12em 0.32em;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.cooked pre {
+  margin: 0 0 1em;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--code-bg);
+  line-height: 1.5;
+}
+
+.cooked pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 0.9em;
+}
+
+.cooked table {
+  display: block;
+  width: 100%;
+  margin: 0 0 1em;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.cooked th,
+.cooked td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.cooked th {
+  background: var(--table-head);
+  font-weight: 600;
+}
+
+.cooked img {
+  max-width: 100%;
+  height: auto;
+}
+
+.cooked .emoji {
+  width: 20px;
+  height: 20px;
+  vertical-align: text-bottom;
+  background: transparent;
+}
+
+.cooked .lightbox-wrapper {
+  display: block;
+  margin: 0 0 1em;
+}
+
+.cooked .lightbox-wrapper img {
+  display: block;
+}
+
+.cooked hr {
+  height: 1px;
+  margin: 1.8em 0;
+  border: none;
+  background: var(--border);
+}
+
+.cooked .spoiler {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--code-bg);
+  color: transparent;
+  text-shadow: 0 0 8px var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.cooked .spoiler:hover,
+.cooked .spoiler.revealed {
+  color: inherit;
+  text-shadow: none;
+  background: transparent;
+}
+
+.cooked details {
+  margin: 0 0 1em;
+  padding: 0.5em 0.9em;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.cooked summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cooked .footnotes {
+  margin-top: 2.2em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--border);
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.cooked .footnotes ol {
+  padding-left: 1.3em;
+}
+
+.cooked .footnotes-sep {
+  display: none;
+}
+
+.preview-placeholder {
+  color: var(--muted);
+  text-align: center;
+  margin-top: 3em;
+}
+
+.preview-error {
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 12px 16px;
+  border: 1px solid #d9534f;
+  border-radius: 6px;
+  color: #d9534f;
+  white-space: pre-wrap;
+}

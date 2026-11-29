@@ -1,0 +1,5 @@
+{
+  // 规避 VS Code 1.139+ 中 js-debug Network 视图导致扩展宿主 code 134 崩溃的已知问题
+  // https://github.com/microsoft/vscode/issues/336233
+  "debug.javascript.enableNetworkView": false
+}
