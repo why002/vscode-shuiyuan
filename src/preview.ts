@@ -5,7 +5,8 @@ import { DiscourseApi } from './api';
 import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
-import { renderPostMarkdown } from './markdown';
+import { ImageUploadCache, classifyRenderedSource } from './localImages';
+import { collectImageSources, renderPostMarkdown } from './markdown';
 import { isPostFile, resolveDocument } from './postFile';
 
 export class PreviewManager implements vscode.Disposable {
@@ -17,6 +18,8 @@ export class PreviewManager implements vscode.Disposable {
   private emojiMap = new Map<string, string>();
   private emojiSite?: string;
   private renderVersion = 0;
+  private roots: vscode.Uri[] = [];
+  private rootsKey = '';
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -98,6 +101,8 @@ export class PreviewManager implements vscode.Disposable {
     }
     this.nonce = crypto.randomBytes(16).toString('hex');
     this.ready = false;
+    this.roots = this.defaultRoots();
+    this.rootsKey = rootsKey(this.roots);
     const panel = vscode.window.createWebviewPanel(
       'shuiyuan.preview',
       '水源预览',
@@ -105,7 +110,7 @@ export class PreviewManager implements vscode.Disposable {
       {
         enableScripts: true,
         retainContextWhenHidden: true,
-        localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')],
+        localResourceRoots: this.roots,
       },
     );
     this.panel = panel;
@@ -159,6 +164,7 @@ export class PreviewManager implements vscode.Disposable {
     const version = ++this.renderVersion;
     this.currentUri = document.uri.toString();
     this.panel.title = `水源预览：${path.basename(document.fileName)}`;
+    const rootsChanged = this.updateImageRoots(document);
 
     const siteUrl = getSiteUrl();
     let bodyText = '';
@@ -182,19 +188,94 @@ export class PreviewManager implements vscode.Disposable {
       }
     }
 
-    const html = errorText
-      ? `<div class="preview-error">${escapeHtml(errorText)}</div>`
-      : renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl });
+    let html: string;
+    if (errorText) {
+      html = `<div class="preview-error">${escapeHtml(errorText)}</div>`;
+    } else {
+      const resolveImage = await this.buildImageResolver(document, bodyText, siteUrl);
+      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage });
+    }
 
     if (version !== this.renderVersion || !this.panel) {
       return;
     }
-    if (!this.ready || full) {
+    if (!this.ready || full || rootsChanged) {
       this.panel.webview.html = this.buildHtml(html);
       this.ready = true;
     } else {
       void this.panel.webview.postMessage({ type: 'render', html });
     }
+  }
+
+  private defaultRoots(): vscode.Uri[] {
+    return [
+      vscode.Uri.joinPath(this.context.extensionUri, 'media'),
+      ...(vscode.workspace.workspaceFolders?.map((folder) => folder.uri) ?? []),
+    ];
+  }
+
+  private updateImageRoots(document: vscode.TextDocument): boolean {
+    if (!this.panel) {
+      return false;
+    }
+    const roots = this.defaultRoots();
+    const docDir = vscode.Uri.file(path.dirname(document.uri.fsPath));
+    if (!roots.some((root) => isUnderPath(docDir.fsPath, root.fsPath))) {
+      roots.push(docDir);
+    }
+    const key = rootsKey(roots);
+    if (key === this.rootsKey) {
+      return false;
+    }
+    this.roots = roots;
+    this.rootsKey = key;
+    this.panel.webview.options = { ...this.panel.webview.options, localResourceRoots: roots };
+    return true;
+  }
+
+  private async buildImageResolver(
+    document: vscode.TextDocument,
+    body: string,
+    siteUrl: string,
+  ): Promise<((src: string) => string | undefined) | undefined> {
+    if (!this.panel) {
+      return undefined;
+    }
+    const webview = this.panel.webview;
+    const docDir = path.dirname(document.uri.fsPath);
+    const localUploads = new Map<string, string>();
+    for (const record of new ImageUploadCache(this.context.workspaceState, siteUrl).records()) {
+      if (
+        record.siteUrl === siteUrl &&
+        typeof record.shortUrl === 'string' &&
+        typeof record.file === 'string' &&
+        record.shortUrl.startsWith('upload://')
+      ) {
+        localUploads.set(record.shortUrl, record.file);
+      }
+    }
+    const mapped = new Map<string, string>();
+    for (const src of new Set(collectImageSources(body))) {
+      const source = classifyRenderedSource(src, docDir);
+      const filePath =
+        source.kind === 'local'
+          ? source.filePath
+          : source.kind === 'upload'
+            ? localUploads.get(source.shortUrl)
+            : undefined;
+      if (!filePath || !this.roots.some((root) => isUnderPath(filePath, root.fsPath))) {
+        continue;
+      }
+      const uri = vscode.Uri.file(filePath);
+      if (!(await fileExists(uri))) {
+        continue;
+      }
+      mapped.set(src, webview.asWebviewUri(uri).toString());
+    }
+    if (mapped.size === 0) {
+      return undefined;
+    }
+    return (src: string) => mapped.get(src);
   }
 
   private buildHtml(contentHtml: string): string {
@@ -210,7 +291,7 @@ export class PreviewManager implements vscode.Disposable {
     }
     const csp = [
       "default-src 'none'",
-      'img-src https: data: blob:',
+      `img-src https: data: blob: ${webview.cspSource}`,
       'media-src https: data:',
       `style-src 'unsafe-inline' ${webview.cspSource}`,
       `script-src 'nonce-${this.nonce}' ${webview.cspSource}`,
@@ -251,4 +332,25 @@ function escapeHtml(value: string): string {
 
 function escapeAttribute(value: string): string {
   return escapeHtml(value).replace(/'/g, '&#39;');
+}
+
+function rootsKey(roots: vscode.Uri[]): string {
+  return roots.map((root) => root.toString()).join('|');
+}
+
+function isUnderPath(target: string, root: string): boolean {
+  const caseInsensitive = process.platform === 'win32';
+  const from = caseInsensitive ? root.toLowerCase() : root;
+  const to = caseInsensitive ? target.toLowerCase() : target;
+  const relative = path.relative(from, to);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+async function fileExists(uri: vscode.Uri): Promise<boolean> {
+  try {
+    await vscode.workspace.fs.stat(uri);
+    return true;
+  } catch {
+    return false;
+  }
 }

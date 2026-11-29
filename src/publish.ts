@@ -5,6 +5,7 @@ import { AuthService, ensureLoggedIn } from './auth';
 import { getDefaultCategory, getSiteUrl } from './config';
 import { showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
+import { cleanupUnreferencedImages, prepareImagesForPublish, rewriteLocalImageLinks } from './localImages';
 import { resolveDocument } from './postFile';
 import { PublishDialog, PublishFormValues } from './publishDialog';
 
@@ -103,7 +104,9 @@ export class Publisher {
     } catch (error) {
       throw new Error(error instanceof Error ? error.message : String(error));
     }
-    const raw = parsed.body.replace(/\r\n/g, '\n').trimEnd();
+    const body = parsed.body.replace(/\r\n/g, '\n');
+    const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
+    const raw = prepared.raw.trimEnd();
     if (!raw.trim()) {
       throw new Error('正文为空，无法发布');
     }
@@ -118,7 +121,6 @@ export class Publisher {
       );
 
       const updates: Record<string, unknown> = {
-        shuiyuan: true,
         title,
         tags: form.tags,
         topic_id: created.topicId,
@@ -129,6 +131,8 @@ export class Publisher {
         updates.category_id = form.categoryId;
       }
       await this.writeBack(document, updates, `topic_id=${created.topicId} post_id=${created.postId}`);
+      await this.rewriteImages(document, prepared.replacements);
+      await this.cleanupImages(document);
 
       await this.context.workspaceState.update(metaKey(created.topicId), {
         title,
@@ -174,6 +178,8 @@ export class Publisher {
       updates.category_id = form.categoryId;
     }
     await this.writeBack(document, updates);
+    await this.rewriteImages(document, prepared.replacements);
+    await this.cleanupImages(document);
 
     const url =
       typeof parsed.data.url === 'string' && parsed.data.url
@@ -222,13 +228,46 @@ export class Publisher {
     hint?: string,
   ): Promise<void> {
     try {
-      await writeFrontmatter(document, updates);
+      await writeFrontmatter(document, updates, ['shuiyuan']);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.log(`写回 frontmatter 失败：${message}`);
       await vscode.window.showErrorMessage(
         `主题已提交，但无法写回本地文件：${message}${hint ? `。请手动补充 ${hint}` : ''}`,
       );
+    }
+  }
+
+  private async rewriteImages(document: vscode.TextDocument, replacements: Map<string, string>): Promise<void> {
+    if (replacements.size === 0 || document.isClosed) {
+      return;
+    }
+    try {
+      const count = await rewriteLocalImageLinks(document, replacements);
+      if (count > 0) {
+        this.log(`已将 ${count} 处本地图片链接改写为 upload://`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`改写本地图片链接失败：${message}`);
+      await vscode.window.showErrorMessage(
+        `主题已提交，但无法改写本地图片链接：${message}。可稍后再次发布/更新，已上传的图片不会重复上传。`,
+      );
+    }
+  }
+
+  private async cleanupImages(document: vscode.TextDocument): Promise<void> {
+    if (document.isClosed) {
+      return;
+    }
+    try {
+      const count = await cleanupUnreferencedImages(document, this.log);
+      if (count > 0) {
+        this.log(`已清理 ${count} 张未被引用的图片（移入回收站）`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`清理未被引用的图片失败：${message}`);
     }
   }
 

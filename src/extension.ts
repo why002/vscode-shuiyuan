@@ -9,7 +9,7 @@ import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
 import { StatusBar } from './statusBar';
-import { uploadImageCommand } from './upload';
+import { insertImageCommand } from './upload';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('水源');
@@ -61,7 +61,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
-    vscode.commands.registerCommand('shuiyuan.uploadImage', () => uploadImageCommand(auth, api, log)),
+    vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
     vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth)),
@@ -169,7 +169,7 @@ async function selectCategoryCommand(auth: AuthService, api: DiscourseApi, log: 
     if (!pick) {
       return;
     }
-    await writeFrontmatter(document, { shuiyuan: true, category_id: pick.id });
+    await writeFrontmatter(document, { category_id: pick.id }, ['shuiyuan']);
     await vscode.window.showInformationMessage(`已设置分类：${pick.label}`);
   } catch (error) {
     await showApiError(error, auth, log);
@@ -220,7 +220,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(new-file) 新建主题', action: 'shuiyuan.newTopic' },
     { label: '$(cloud-upload) 发布 / 更新当前主题', action: 'shuiyuan.publish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
-    { label: '$(file-media) 上传图片', action: 'shuiyuan.uploadImage' },
+    { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
     { label: '$(symbol-namespace) 选择分类', action: 'shuiyuan.selectCategory' },

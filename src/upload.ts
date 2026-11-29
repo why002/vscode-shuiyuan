@@ -1,27 +1,28 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { DiscourseApi } from './api';
-import { AuthService, ensureLoggedIn } from './auth';
-import { showApiError } from './errors';
+import {
+  IMAGE_MIME_BY_EXTENSION,
+  MAX_IMAGE_BYTES,
+  copyImageIntoPostFolder,
+  encodeImageDestination,
+} from './localImages';
+import { isPostFile } from './postFile';
 
-const MIME_BY_EXTENSION: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-};
-
-const MAX_BYTES = 25 * 1024 * 1024;
-
-export async function uploadImageCommand(auth: AuthService, api: DiscourseApi, log: (message: string) => void): Promise<void> {
-  if (!(await ensureLoggedIn(auth))) {
+export async function insertImageCommand(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    await vscode.window.showWarningMessage('请先打开一个 .shuiyuan 帖子文件');
+    return;
+  }
+  if (!(await isPostFile(editor.document))) {
+    await vscode.window.showWarningMessage('当前文件不是水源帖子（.shuiyuan）');
     return;
   }
 
   const picked = await vscode.window.showOpenDialog({
-    title: '选择要上传到水源的图片',
+    title: '选择要插入的图片',
     canSelectMany: false,
-    openLabel: '上传',
+    openLabel: '插入',
     filters: {
       图片: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
       所有文件: ['*'],
@@ -31,40 +32,40 @@ export async function uploadImageCommand(auth: AuthService, api: DiscourseApi, l
     return;
   }
 
-  const uri = picked[0];
-  const stat = await vscode.workspace.fs.stat(uri);
-  if (stat.size > MAX_BYTES) {
-    await vscode.window.showErrorMessage('图片超过 25MB，无法上传');
+  const source = picked[0];
+  const extension = path.extname(source.fsPath).slice(1).toLowerCase();
+  if (!IMAGE_MIME_BY_EXTENSION[extension]) {
+    await vscode.window.showErrorMessage('仅支持 png/jpg/jpeg/gif/webp 格式的图片');
     return;
   }
 
-  const bytes = await vscode.workspace.fs.readFile(uri);
-  const extension = (uri.path.split('.').pop() ?? '').toLowerCase();
-  const mime = MIME_BY_EXTENSION[extension] ?? 'application/octet-stream';
-  const fileName = uri.path.split('/').pop() || 'image';
-
-  let result;
+  let size = 0;
   try {
-    result = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: '正在上传图片到水源…' },
-      () => api.uploadImage(bytes, fileName, mime),
-    );
+    size = (await vscode.workspace.fs.stat(source)).size;
   } catch (error) {
-    await showApiError(error, auth, log);
+    const message = error instanceof Error ? error.message : String(error);
+    await vscode.window.showErrorMessage(`读取图片失败：${message}`);
+    return;
+  }
+  if (size > MAX_IMAGE_BYTES) {
+    await vscode.window.showErrorMessage('图片超过 25MB，无法插入');
     return;
   }
 
-  const alt = fileName.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '');
-  const markdown = `![${alt}](${result.shortUrl})`;
-
-  const editor = vscode.window.activeTextEditor;
-  const target = editor?.document;
-  const isPost = !!target && (target.languageId === 'shuiyuan' || target.fileName.toLowerCase().endsWith('.shuiyuan'));
-  if (editor && isPost) {
-    await editor.edit((builder) => builder.insert(editor.selection.active, markdown));
-    await vscode.window.showInformationMessage('图片已上传并插入链接');
-  } else {
-    await vscode.env.clipboard.writeText(markdown);
-    await vscode.window.showInformationMessage('图片已上传，图片链接已复制到剪贴板');
+  let inserted;
+  try {
+    inserted = await copyImageIntoPostFolder(source, editor.document.uri);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await vscode.window.showErrorMessage(`复制图片失败：${message}`);
+    return;
   }
+
+  const alt = inserted.fileName.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '');
+  const markdown = `![${alt}](${encodeImageDestination(inserted.relativePath)})`;
+  if (!(await editor.edit((builder) => builder.insert(editor.selection.active, markdown)))) {
+    await vscode.window.showErrorMessage('插入图片链接失败，请重试');
+    return;
+  }
+  await vscode.window.showInformationMessage(`已插入图片 ${inserted.relativePath}（发布时自动上传）`);
 }

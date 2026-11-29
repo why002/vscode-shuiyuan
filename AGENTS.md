@@ -30,6 +30,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 9. **网络与限流**：扩展宿主的 fetch 不读取系统代理；分类和 emoji 使用会话缓存，发布流程加单飞保护，注意水源约 60 次/分钟的限流。
 10. **代码风格**：保持精简，不写无意义注释；不做与当前任务无关的重构；新增依赖前先确认必要性。
 11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@某某某` 之类的占位。
+12. **图片工作流**：插入图片复制到帖子同目录 `image/` 并插入相对链接；发布/更新时按内容 sha256 缓存上传，发送内容与成功后写回的链接使用 `upload://`；任一张图片校验或上传失败都要中止发布并给出中文提示（含行号）；发布成功后清理当前帖子 `image/` 中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站，失败跳过）。
 
 ## 架构速览
 
@@ -41,7 +42,8 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建帖子、按 topic_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
-- `src/upload.ts`：上传图片并插入 `upload://` 链接（仅 `.shuiyuan`）
+- `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
+- `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
 - `test-workspace/水源/示例主题.shuiyuan`：F5 调试与预览回归样例
 
@@ -49,7 +51,6 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 
 ```yaml
 ---
-shuiyuan: true
 title: 标题
 category_id: 32        # 或 category: 中文分类名
 tags: [标签1, 标签2]
@@ -62,18 +63,20 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 
 没有 frontmatter 的 `.shuiyuan` 草稿也可直接发布，发布时会自动补全。
 
+图片放在帖子同目录的 `image/` 下，正文使用 `![描述](image/文件名)` 内联语法；发布 / 更新时自动上传，发送内容与成功后写回的链接为 `upload://`。
+
 ## 快捷键
 
 - `Ctrl+Alt+P`（mac `Cmd+Alt+P`）：发布 / 更新
 - `Ctrl+Alt+V`（mac `Cmd+Alt+V`）：水源预览
-- `Ctrl+Alt+U`（mac `Cmd+Alt+U`）：上传图片
+- `Ctrl+Alt+U`（mac `Cmd+Alt+U`）：插入本地图片
 
 ## 已知限制与 Roadmap
 
 - 仅支持主题首帖，不支持回帖。
 - 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]` 子集。
 - BBCode 自动补全、emoji 短码补全计划在后续版本实现，当前版本不实现。
-- 图片超过 25MB 会在本地拦截；`upload://` 仅发布后在论坛端渲染（预览通过站点短链显示）。
+- 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
 
 ## 仓库与提交
 

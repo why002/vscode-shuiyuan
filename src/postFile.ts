@@ -33,7 +33,7 @@ export async function createNewTopicFile(fileName: string): Promise<vscode.TextD
   const uniqueName = await uniqueFileName(directory, baseName);
   const fileUri = vscode.Uri.joinPath(directory, `${uniqueName}.shuiyuan`);
 
-  const content = ['---', 'shuiyuan: true', '---', '', ''].join('\n');
+  const content = '';
   await vscode.workspace.fs.writeFile(fileUri, new TextEncoder().encode(content));
 
   const document = await vscode.workspace.openTextDocument(fileUri);

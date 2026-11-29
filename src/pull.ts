@@ -176,6 +176,7 @@ export class Puller {
     } catch {
       existingData = {};
     }
+    delete existingData.shuiyuan;
     const content = buildFrontmatter({ ...existingData, ...pullData(topicId, meta) }) + normalizeRaw(meta.firstPost.raw);
 
     const edit = new vscode.WorkspaceEdit();
@@ -202,7 +203,6 @@ export class Puller {
 
 function pullData(topicId: number, meta: TopicMeta): Record<string, unknown> {
   const data: Record<string, unknown> = {
-    shuiyuan: true,
     title: meta.title,
     tags: meta.tags,
     topic_id: topicId,

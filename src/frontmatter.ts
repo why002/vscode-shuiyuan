@@ -47,7 +47,11 @@ export function buildFrontmatter(data: Record<string, unknown>): string {
   return `---\n${yamlText}\n---\n\n`;
 }
 
-export async function writeFrontmatter(document: vscode.TextDocument, updates: Record<string, unknown>): Promise<void> {
+export async function writeFrontmatter(
+  document: vscode.TextDocument,
+  updates: Record<string, unknown>,
+  removeKeys: string[] = [],
+): Promise<void> {
   const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
 
   const apply = async (): Promise<boolean> => {
@@ -57,6 +61,9 @@ export async function writeFrontmatter(document: vscode.TextDocument, updates: R
     const edit = new vscode.WorkspaceEdit();
 
     if (parsed.doc) {
+      for (const key of removeKeys) {
+        parsed.doc.delete(key);
+      }
       for (const [key, value] of Object.entries(updates)) {
         if (value === undefined) {
           continue;

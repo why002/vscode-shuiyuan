@@ -4,18 +4,23 @@ import footnote from 'markdown-it-footnote';
 export interface RenderContext {
   emojiMap: Map<string, string>;
   siteUrl: string;
+  resolveImage?: (src: string) => string | undefined;
 }
 
 export function renderPostMarkdown(markdown: string, context: RenderContext): string {
-  const md = new MarkdownIt({
-    html: true,
-    linkify: true,
-    breaks: true,
-    typographer: false,
-  });
-  md.use(footnote);
-  mentionRule(md);
-  emojiRule(md, context.emojiMap);
+  const md = createMarkdown(context.emojiMap);
+  const defaultImageRule =
+    md.renderer.rules.image ??
+    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+  md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const src = token.attrGet('src');
+    const mapped = src && context.resolveImage ? context.resolveImage(src) : undefined;
+    if (mapped) {
+      token.attrSet('src', mapped);
+    }
+    return defaultImageRule(tokens, idx, options, env, self);
+  };
 
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
   let html = md.render(transformBbcode(normalized));
@@ -24,6 +29,41 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
     `${context.siteUrl}/uploads/short-url/$1`,
   );
   return html;
+}
+
+export function collectImageSources(markdown: string): string[] {
+  const md = createMarkdown(new Map());
+  const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
+  const tokens = md.parse(transformBbcode(normalized), {});
+  const sources: string[] = [];
+  const walk = (items: typeof tokens): void => {
+    for (const token of items) {
+      if (token.type === 'image') {
+        const src = token.attrGet('src');
+        if (src) {
+          sources.push(src);
+        }
+      }
+      if (token.children) {
+        walk(token.children);
+      }
+    }
+  };
+  walk(tokens);
+  return sources;
+}
+
+function createMarkdown(emojiMap: Map<string, string>): MarkdownIt {
+  const md = new MarkdownIt({
+    html: true,
+    linkify: true,
+    breaks: true,
+    typographer: false,
+  });
+  md.use(footnote);
+  mentionRule(md);
+  emojiRule(md, emojiMap);
+  return md;
 }
 
 function mentionRule(md: MarkdownIt): void {

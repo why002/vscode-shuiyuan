@@ -116,7 +116,7 @@
       },
       {
         "command": "shuiyuan.uploadImage",
-        "title": "上传图片",
+        "title": "插入图片",
         "category": "水源",
         "icon": {
           "light": "resources/icons/light/image.svg",
