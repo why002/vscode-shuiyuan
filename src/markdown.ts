@@ -11,6 +11,13 @@ const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[
 
 const AI_BADGE = '<span class="ai-badge" title="此内容部分或全部由 AI 生成"></span>';
 
+const MATH_DOLLAR = 0x24;
+const MATH_BACKSLASH = 0x5c;
+const MATH_EXTRA_PUNCTUATION = new Set([
+  0x3001, 0x3002, 0xff0c, 0xff1a, 0xff1b, 0xff0e, 0xff1f, 0xff01,
+  0x060c, 0x061b, 0x061f, 0x0e2f,
+]);
+
 export function renderPostMarkdown(markdown: string, context: RenderContext): string {
   const md = createMarkdown(context.emojiMap);
   const defaultImageRule =
@@ -104,7 +111,157 @@ function createMarkdown(emojiMap: Map<string, string>): MarkdownIt {
   md.renderer.rules.fence = (tokens, idx) => renderFence(tokens[idx]);
   mentionRule(md);
   emojiRule(md, emojiMap);
+  mathRules(md);
   return md;
+}
+
+function mathRules(md: MarkdownIt): void {
+  md.inline.ruler.after('escape', 'shuiyuan_math_inline', (state: any, silent: boolean) => {
+    const start: number = state.pos;
+    const max: number = state.posMax;
+    if (silent || state.src.charCodeAt(start) !== MATH_DOLLAR || max < start + 2) {
+      return false;
+    }
+    if (state.src.charCodeAt(start + 1) === MATH_DOLLAR) {
+      return false;
+    }
+    if (start > 0) {
+      const prev = state.src.charCodeAt(start - 1);
+      if (prev === MATH_DOLLAR || !isSafeMathBoundary(prev, md)) {
+        return false;
+      }
+    }
+    let found = -1;
+    for (let i = start + 1; i < max; i += 1) {
+      if (state.src.charCodeAt(i) === MATH_DOLLAR && !isEscapedAt(state.src, i)) {
+        found = i;
+        break;
+      }
+    }
+    if (found === -1) {
+      return false;
+    }
+    const next = state.src.charCodeAt(found + 1);
+    if (found + 1 < max && (next === MATH_DOLLAR || !isSafeMathBoundary(next, md))) {
+      return false;
+    }
+    const content = state.src.slice(start + 1, found);
+    if (content.includes('\n')) {
+      return false;
+    }
+    const token = state.push('math_inline', '', 0);
+    token.content = content;
+    state.pos = found + 1;
+    return true;
+  });
+
+  md.inline.ruler.before('text', 'shuiyuan_math_paren', (state: any, silent: boolean) => {
+    const start: number = state.pos;
+    const max: number = state.posMax;
+    if (silent || max < start + 4 || state.src.slice(start, start + 2) !== '\\(') {
+      return false;
+    }
+    let found = -1;
+    for (let i = start + 2; i <= max - 2; i += 1) {
+      if (state.src.slice(i, i + 2) === '\\)' && !isEscapedAt(state.src, i)) {
+        found = i;
+        break;
+      }
+    }
+    if (found === -1) {
+      return false;
+    }
+    const content = state.src.slice(start + 2, found);
+    if (!content || content.includes('\n')) {
+      return false;
+    }
+    const token = state.push('math_inline', '', 0);
+    token.content = content;
+    state.pos = found + 2;
+    return true;
+  });
+
+  md.block.ruler.after('code', 'shuiyuan_math_block', mathBlockRule, {
+    alt: ['paragraph', 'reference', 'blockquote', 'list'],
+  });
+
+  md.renderer.rules.math_inline = (tokens, idx) =>
+    `<span class="math">${md.utils.escapeHtml(tokens[idx].content)}</span>`;
+  md.renderer.rules.math_block = (tokens, idx) =>
+    `<div class="math">\n${md.utils.escapeHtml(tokens[idx].content)}\n</div>\n`;
+}
+
+function isSafeMathBoundary(code: number, md: MarkdownIt): boolean {
+  if (
+    md.utils.isWhiteSpace(code) ||
+    md.utils.isMdAsciiPunct(code) ||
+    md.utils.isPunctChar(String.fromCodePoint(code))
+  ) {
+    return true;
+  }
+  return MATH_EXTRA_PUNCTUATION.has(code);
+}
+
+function isEscapedAt(src: string, index: number): boolean {
+  let count = 0;
+  for (let i = index - 1; i >= 0 && src.charCodeAt(i) === MATH_BACKSLASH; i -= 1) {
+    count += 1;
+  }
+  return count % 2 === 1;
+}
+
+function mathBlockRule(state: any, startLine: number, endLine: number, silent: boolean): boolean {
+  const start = state.bMarks[startLine] + state.tShift[startLine];
+  const max = state.eMarks[startLine];
+  const line: string = state.src.slice(start, max).trim();
+
+  for (const [open, close] of [
+    ['$$', '$$'],
+    ['\\[', '\\]'],
+  ]) {
+    if (line.startsWith(open) && line.endsWith(close) && line.length > open.length + close.length) {
+      if (silent) {
+        return true;
+      }
+      const content = line.slice(open.length, -close.length).trim();
+      if (!content) {
+        return false;
+      }
+      const token = state.push('math_block', '', 0);
+      token.content = content;
+      token.block = true;
+      state.line = startLine + 1;
+      return true;
+    }
+  }
+
+  if (line !== '$$' && line !== '\\[') {
+    return false;
+  }
+  if (silent) {
+    return true;
+  }
+  const closeMarker = line === '$$' ? '$$' : '\\]';
+  let nextLine = startLine;
+  let closed = false;
+  for (;;) {
+    nextLine += 1;
+    if (nextLine >= endLine) {
+      break;
+    }
+    const lineStart = state.bMarks[nextLine] + state.tShift[nextLine];
+    const lineEnd = state.eMarks[nextLine];
+    if (state.src.slice(lineStart, lineEnd).trim() === closeMarker) {
+      closed = true;
+      break;
+    }
+  }
+  const content = state.getLines(startLine + 1, nextLine, state.blkIndent, false);
+  const token = state.push('math_block', '', 0);
+  token.content = content;
+  token.block = true;
+  state.line = closed ? nextLine + 1 : nextLine;
+  return true;
 }
 
 function renderFence(token: { info: string; content: string }): string {
@@ -199,8 +356,10 @@ function transformBbcode(text: string): string {
 }
 
 function transformBbcodeText(text: string): string {
+  const inlineCodes: string[] = [];
+  const withoutInlineCode = protectInlineCode(text, inlineCodes);
   const codeBlocks: string[] = [];
-  const withoutCode = text.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, content: string) => {
+  const withoutCode = withoutInlineCode.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, content: string) => {
     const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
     return `\u0000SYC${index}\u0000`;
   });
@@ -232,7 +391,63 @@ function transformBbcodeText(text: string): string {
     )
     .replace(/\u0000GVZ(\d+)\u0000/g, (_match: string, index: string) =>
       toGraphvizPlaceholder(graphvizBlocks[Number(index)]),
-    );
+    )
+    .replace(/\u0000ICD(\d+)\u0000/g, (_match: string, index: string) => inlineCodes[Number(index)]);
+}
+
+function protectInlineCode(text: string, spans: string[]): string {
+  let result = '';
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] !== '`') {
+      result += text[index];
+      index += 1;
+      continue;
+    }
+    let run = 0;
+    while (text[index + run] === '`') {
+      run += 1;
+    }
+    const close = findClosingBackticks(text, index + run, run);
+    if (close === -1) {
+      result += text.slice(index, index + run);
+      index += run;
+      continue;
+    }
+    const end = close + run;
+    spans.push(text.slice(index, end));
+    result += `\u0000ICD${spans.length - 1}\u0000`;
+    index = end;
+  }
+  return result;
+}
+
+function findClosingBackticks(text: string, from: number, runLength: number): number {
+  let index = from;
+  while (index < text.length) {
+    if (text[index] === '\n') {
+      let next = index + 1;
+      while (text[next] === ' ' || text[next] === '\t') {
+        next += 1;
+      }
+      if (text[next] === '\n') {
+        return -1;
+      }
+    }
+    if (text[index] !== '`') {
+      index += 1;
+      continue;
+    }
+    let run = 0;
+    while (text[index + run] === '`') {
+      run += 1;
+    }
+    if (run === runLength) {
+      return index;
+    }
+    index += run;
+  }
+  return -1;
 }
 
 function toGraphvizPlaceholder(source: string): string {

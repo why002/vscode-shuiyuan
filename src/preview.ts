@@ -300,6 +300,15 @@ export class PreviewManager implements vscode.Disposable {
     const webview = this.panel!.webview;
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'preview.css'));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'preview.js'));
+    const mathjaxScriptUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'mathjax', 'tex-mml-chtml.js'),
+    );
+    const mathjaxFontsUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'mathjax', 'fonts'),
+    );
+    const mathjaxWoffUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'mathjax', 'fonts', 'mathjax-newcm-font', 'chtml', 'woff2'),
+    );
     const siteUrl = getSiteUrl();
     this.builtSite = siteUrl;
     let origin = 'https://shuiyuan.sjtu.edu.cn';
@@ -314,9 +323,22 @@ export class PreviewManager implements vscode.Disposable {
       'media-src https: data:',
       `style-src 'unsafe-inline' ${webview.cspSource}`,
       `script-src 'nonce-${this.nonce}' ${webview.cspSource}`,
-      'font-src https: data:',
+      `font-src https: data: ${webview.cspSource}`,
       `base-uri ${origin}`,
     ].join('; ');
+    const mathjaxConfig = JSON.stringify({
+      startup: { typeset: false },
+      options: {
+        enableMenu: false,
+        menuOptions: { settings: { enrich: false } },
+      },
+      loader: { paths: { fonts: mathjaxFontsUri.toString() } },
+      chtml: { fontURL: mathjaxWoffUri.toString() },
+      tex: {
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['\\[', '\\]']],
+      },
+    });
 
     return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -330,6 +352,8 @@ export class PreviewManager implements vscode.Disposable {
 </head>
 <body>
 <main id="content" class="cooked">${contentHtml}</main>
+<script nonce="${this.nonce}">window.MathJax = ${mathjaxConfig};</script>
+<script nonce="${this.nonce}" src="${mathjaxScriptUri}"></script>
 <script nonce="${this.nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

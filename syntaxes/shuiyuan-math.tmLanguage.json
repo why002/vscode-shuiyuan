@@ -1,0 +1,160 @@
+{
+  "name": "水源帖子数学公式",
+  "scopeName": "markdown.math.shuiyuan",
+  "injectionSelector": "L:source.shuiyuan - (comment, string, meta.embedded.block.frontmatter, markup.raw, markup.fenced_code.block.markdown, meta.embedded.math.shuiyuan, meta.embedded.block.math.shuiyuan)",
+  "patterns": [
+    { "include": "#math_block_dollar" },
+    { "include": "#math_block_bracket" },
+    { "include": "#math_single_line_dollar" },
+    { "include": "#math_single_line_bracket" },
+    { "include": "#math_inline_dollar" },
+    { "include": "#math_inline_paren" }
+  ],
+  "repository": {
+    "math_block_dollar": {
+      "name": "meta.embedded.block.math.shuiyuan",
+      "contentName": "meta.embedded.math.shuiyuan",
+      "begin": "(?<=^\\s*)(\\$\\$)(?=\\s*$)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" }
+      },
+      "end": "(?<=^\\s*)(\\$\\$)(?=\\s*$)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.math.end.shuiyuan" }
+      },
+      "patterns": [{ "include": "#math" }]
+    },
+    "math_block_bracket": {
+      "name": "meta.embedded.block.math.shuiyuan",
+      "contentName": "meta.embedded.math.shuiyuan",
+      "begin": "(?<=^\\s*)(\\\\\\[)(?=\\s*$)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" }
+      },
+      "end": "(?<=^\\s*)(\\\\\\])(?=\\s*$)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.math.end.shuiyuan" }
+      },
+      "patterns": [{ "include": "#math" }]
+    },
+    "math_single_line_dollar": {
+      "name": "meta.embedded.block.math.shuiyuan",
+      "match": "(?<=^\\s*)(\\$\\$)([^$\\n]+?)(\\$\\$)(?=\\s*$)",
+      "captures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" },
+        "2": {
+          "name": "meta.embedded.math.shuiyuan",
+          "patterns": [{ "include": "#math" }]
+        },
+        "3": { "name": "punctuation.definition.math.end.shuiyuan" }
+      }
+    },
+    "math_single_line_bracket": {
+      "name": "meta.embedded.block.math.shuiyuan",
+      "match": "(?<=^\\s*)(\\\\\\[)([^\\n]+?)(\\\\\\])(?=\\s*$)",
+      "captures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" },
+        "2": {
+          "name": "meta.embedded.math.shuiyuan",
+          "patterns": [{ "include": "#math" }]
+        },
+        "3": { "name": "punctuation.definition.math.end.shuiyuan" }
+      }
+    },
+    "math_inline_dollar": {
+      "name": "meta.embedded.inline.math.shuiyuan",
+      "match": "(?<=\\s|\\W|^)(?<!\\$)(?<!\\\\)(\\$)([^$\\n]+?)(?<!\\\\)(\\$)(?!\\$)(?!\\w)",
+      "captures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" },
+        "2": {
+          "name": "meta.embedded.math.shuiyuan",
+          "patterns": [{ "include": "#math" }]
+        },
+        "3": { "name": "punctuation.definition.math.end.shuiyuan" }
+      }
+    },
+    "math_inline_paren": {
+      "name": "meta.embedded.inline.math.shuiyuan",
+      "match": "(?<!\\\\)(\\\\\\()([^\\n]+?)(\\\\\\))",
+      "captures": {
+        "1": { "name": "punctuation.definition.math.begin.shuiyuan" },
+        "2": {
+          "name": "meta.embedded.math.shuiyuan",
+          "patterns": [{ "include": "#math" }]
+        },
+        "3": { "name": "punctuation.definition.math.end.shuiyuan" }
+      }
+    },
+    "math": {
+      "patterns": [
+        {
+          "name": "comment.line.math.tex",
+          "match": "((?<!\\\\)%)(.+)$",
+          "captures": {
+            "1": { "name": "punctuation.definition.comment.math.tex" }
+          }
+        },
+        {
+          "name": "line.separator.math.tex",
+          "match": "(\\\\\\\\)$",
+          "captures": {
+            "1": { "name": "punctuation.line.separator.math.tex" }
+          }
+        },
+        {
+          "name": "meta.function.math.tex",
+          "begin": "((\\\\)([a-zA-Z_]+))\\s*(\\{)",
+          "beginCaptures": {
+            "1": { "name": "storage.type.function.math.tex" },
+            "2": { "name": "punctuation.definition.function.math.tex" },
+            "3": { "name": "entity.name.function.math.tex" },
+            "4": { "name": "punctuation.definition.arguments.begin.math.tex" }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.arguments.end.math.tex" }
+          },
+          "patterns": [{ "include": "#math" }]
+        },
+        {
+          "captures": {
+            "1": { "name": "punctuation.definition.constant.math.tex" }
+          },
+          "match": "(\\\\)([a-zA-Z_]+)\\b",
+          "name": "constant.character.math.tex"
+        },
+        {
+          "captures": {
+            "1": { "name": "punctuation.definition.constant.math.tex" }
+          },
+          "match": "(\\\\)(?!begin\\*\\{|verb)([A-Za-z]+)",
+          "name": "constant.other.general.math.tex"
+        },
+        {
+          "match": "(?<!\\\\)\\{",
+          "name": "punctuation.math.begin.bracket.curly"
+        },
+        {
+          "match": "(?<!\\\\)\\}",
+          "name": "punctuation.math.end.bracket.curly"
+        },
+        {
+          "match": "\\(",
+          "name": "punctuation.math.begin.bracket.round"
+        },
+        {
+          "match": "\\)",
+          "name": "punctuation.math.end.bracket.round"
+        },
+        {
+          "match": "(([0-9]*[\\.][0-9]+)|[0-9]+)",
+          "name": "constant.numeric.math.tex"
+        },
+        {
+          "match": "[\\+\\*/_\\^-]",
+          "name": "punctuation.math.operator.latex"
+        }
+      ]
+    }
+  }
+}

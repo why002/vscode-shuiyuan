@@ -1,0 +1,73 @@
+# LaTeX 公式对照
+
+站点（Discourse Math）用 MathJax 渲染公式，支持 `$…$`、`$$…$$`、`\(…\)`、`\[…\]` 四种写法；`[math]` BBCode 不支持，会原样显示。
+
+## 行内公式
+
+质能方程 $E = mc^2$，分式 $\frac{a+b}{c}$，数列 $a_1, a_2, \dots, a_n$。
+
+LaTeX 分隔符写法：\(x^2 + y^2 = r^2\)。
+
+中文边界：公式$x$公式不会渲染（`$` 前是文字），公式，$y$，会渲染。
+
+价格启发式：我花了 20$，又花了 100$，这两处不会变成公式。
+
+转义：\$x^2\$ 显示美元符号，不渲染公式。
+
+## 块级公式
+
+$$
+\int_a^b f(x)\,\mathrm{d}x = F(b) - F(a)
+$$
+
+$$
+\begin{aligned}
+(a+b)^2 &= a^2 + 2ab + b^2 \\
+(a-b)^2 &= a^2 - 2ab + b^2
+\end{aligned}
+$$
+
+单行写法（`$$…$$` 需独占一行）：
+
+$$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
+
+LaTeX 分隔符写法：
+
+\[
+\begin{pmatrix}
+1 & 0 \\
+0 & 1
+\end{pmatrix}
+\]
+
+## 矩阵与分段函数
+
+$$
+A = \begin{bmatrix}
+a & b \\
+c & d
+\end{bmatrix}
+\qquad
+f(x) = \begin{cases}
+x^2, & x \ge 0 \\
+-x, & x < 0
+\end{cases}
+$$
+
+## 希腊字母与运算符
+
+$\alpha, \beta, \gamma, \Delta, \Omega$，$\forall \varepsilon > 0, \exists \delta > 0$，$x \in \mathbb{R}$，$\sum, \prod, \int, \oint$。
+
+## 代码中不渲染
+
+行内代码 `$x^2$`、围栏代码块与 `[code]$x^2$[/code]` 都按原文显示：
+
+```markdown
+$x^2$
+```
+
+## 不支持
+
+[math]x^2[/math] 会原样显示；ASCIIMath 的 `%…%` 默认关闭。
+
+> 预览使用与站点相同的 MathJax 4 本地渲染（HTML 输出），排版与站点基本一致。

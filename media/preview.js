@@ -2,6 +2,63 @@
   const vscode = acquireVsCodeApi();
   const content = document.getElementById('content');
 
+  let mathJaxReady = false;
+
+  function renderMath() {
+    const mathJax = window.MathJax;
+    if (!mathJaxReady || !mathJax || !mathJax.typesetPromise || !content) {
+      return;
+    }
+    const pending = [];
+    Array.prototype.forEach.call(content.querySelectorAll('.math'), function (node) {
+      if (node.getAttribute('data-math-rendered')) {
+        return;
+      }
+      const tex = node.textContent || '';
+      if (!tex.trim()) {
+        return;
+      }
+      node.setAttribute('data-math-rendered', 'true');
+      const isBlock = node.tagName === 'DIV';
+      const wrapper = document.createElement(isBlock ? 'div' : 'span');
+      wrapper.className = 'math-container ' + (isBlock ? 'block-math' : 'inline-math');
+      wrapper.style.display = 'none';
+      wrapper.textContent = (isBlock ? '\\[' : '\\(') + tex + (isBlock ? '\\]' : '\\)');
+      node.after(wrapper);
+      pending.push({ original: node, wrapper: wrapper });
+    });
+    if (!pending.length) {
+      return;
+    }
+    mathJax
+      .typesetPromise(pending.map(function (item) {
+        return item.wrapper;
+      }))
+      .then(function () {
+        pending.forEach(function (item) {
+          if (!item.original.isConnected) {
+            item.wrapper.remove();
+            return;
+          }
+          item.original.setAttribute('hidden', '');
+          item.wrapper.style.removeProperty('display');
+        });
+      })
+      .catch(function () {
+        pending.forEach(function (item) {
+          item.wrapper.remove();
+          item.original.removeAttribute('data-math-rendered');
+        });
+      });
+  }
+
+  if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) {
+    window.MathJax.startup.promise.then(function () {
+      mathJaxReady = true;
+      renderMath();
+    });
+  }
+
   function carouselSlides(track) {
     return Array.prototype.slice.call(track.children).filter(function (child) {
       return child.classList && child.classList.contains('bbcode-carousel__slide');
@@ -110,6 +167,7 @@
     if (data.type === 'render' && typeof data.html === 'string') {
       const previous = window.scrollY;
       content.innerHTML = data.html;
+      renderMath();
       window.scrollTo(0, Math.min(previous, document.body.scrollHeight));
     }
   });

@@ -50,11 +50,14 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`graphviz`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
 - `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
+- `src/latexCompletion.ts`：`.shuiyuan` 公式区域内输入 `\` 触发 LaTeX 命令补全（结构、希腊字母、运算符、大符号/函数、字体、间距、环境，候选带中文说明），输入 `$` 插入公式分隔符，`\begin{` / `\end{` 后触发环境名补全；frontmatter、代码块、行内代码与 `[code]` 内不触发
+- `syntaxes/shuiyuan-math.tmLanguage.json`：数学公式语法注入（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及 `$$`/`\[` 单独成行的多行块），作用在 `source.shuiyuan` 的 markdown 段落内
+- `media/mathjax/`：随扩展附带的 MathJax 4.1.3（Apache-2.0，见 `media/mathjax/LICENSE`）`tex-mml-chtml.js`（TeX + MathML 输入、HTML/CHTML 输出，与站点默认一致）及 `fonts/mathjax-newcm-font/chtml/` 本地字体（woff2 与按需加载的 dynamic 字形分片，`loader.paths.fonts` / `chtml.fontURL` 指向本地，离线可用），预览 Webview 按站点插件同样的方式渲染 `span.math` / `div.math`（隐藏原文，用 `\(…\)` / `\[…\]` 包裹后 typeset）
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
-- `test-workspace/水源/示例主题.shuiyuan`：F5 调试与预览回归样例
+- `test-workspace/水源/示例主题.shuiyuan`、`test-workspace/水源/公式对照.shuiyuan`：F5 调试与预览回归样例（后者覆盖 LaTeX 公式写法）
 - `scripts/preview-check.mjs` + `scripts/preview-check/`：预览对照回归，样本集 + 站点引擎快照 + 残留差异对比；站点升级后重新采集快照并运行 `npm run preview:check`，即可发现 BBCode 支持变化
 
 ## 文件格式
@@ -96,7 +99,8 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 ## 已知限制与 Roadmap
 
 - 回帖已支持（主题级回复）：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`；暂不支持指定回复某一楼层。
-- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。`[graphviz]` 用随扩展附带的 viz.js（Graphviz 2.40.1）在扩展宿主渲染为 SVG，仅在正文出现图表时加载引擎，渲染失败显示错误与源码；站点 Graphviz 与本地版本不同，输出可能有细微差异。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
+- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。`[graphviz]` 用随扩展附带的 viz.js（Graphviz 2.40.1）在扩展宿主渲染为 SVG，仅在正文出现图表时加载引擎，渲染失败显示错误与源码；站点 Graphviz 与本地版本不同，输出可能有细微差异。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
+- Discourse Math 公式支持 `$…$`、`\(…\)`（行内，不能换行）与 `$$…$$`（独占一行或 `$$` 单独成行）、`\[…\]`（块级），行内 `$` 采用与站点插件相同的边界启发式（空格/标点/中文标点旁才生效，`20$`、`$5 and $6` 不渲染），frontmatter、代码块、行内代码、`[code]` 与转义 `\$` 内不解析；`[math]` BBCode 与 ASCIIMath `%…%` 站点不支持，预览同样不处理。预览用随扩展附带的 MathJax 4.1.3（与站点同版本，HTML/CHTML 输出，字体随扩展离线附带）在 Webview 内渲染，渲染方式与站点插件一致（`startup.typeset: false`，隐藏原文后 typeset `\(…\)`/`\[…\]` 包裹的包装元素），排版基本一致，语法错误按 MathJax 默认样式以红字显示。编辑器内 LaTeX 补全仅在公式区域内触发。
 - BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致；`[quote ai]`/`[details=标题 ai]` 提供 AI 标记片段）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
 - 支持 Discourse「AI 生成内容」标记：代码围栏 ` ``` ai ` / ` ```wasm ai `、`> [!AI]`、`[quote ai]`、`[details=标题 ai]`，预览与站点一致显示「AI」徽标（`span.ai-badge`，伪元素生成文字；代码块右上角绝对定位、引用块右侧浮动、折叠详情标题行右侧）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。

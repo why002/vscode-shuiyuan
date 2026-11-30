@@ -812,6 +812,25 @@ body.vscode-high-contrast-light {
   display: none;
 }
 
+.cooked div.math {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.cooked .math[hidden] {
+  display: none;
+}
+
+.cooked .math-container.block-math > mjx-container {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 1em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0.5em;
+  box-sizing: border-box;
+}
+
 .preview-placeholder {
   color: var(--muted);
   text-align: center;

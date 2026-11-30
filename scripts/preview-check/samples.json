@@ -15,5 +15,12 @@
   "indent": "[indent]IND1[/indent]",
   "unsupported-formatting": "[sub]SUB1[/sub] [sup]SUP1[/sup] [del]DEL1[/del] [ins]INS1[/ins] [mark]MARK1[/mark] [hr]",
   "unsupported-align": "[left]LF1[/left] [right]RT1[/right] [justify]JS1[/justify] [floatl]FL1[/floatl] [floatr]FR1[/floatr]",
-  "unsupported-math": "[math]x^2[/math]"
+  "unsupported-math": "[math]x^2[/math]",
+  "math-inline": "行内 $E=mc^2$ 与 \\(a+b\\)，价格 20$ 与 100$ 不渲染。",
+  "math-block": "$$\n\\frac{a}{b} + \\sqrt{x}\n$$",
+  "math-block-single": "$$\\sum_{i=1}^n i$$",
+  "math-bracket": "\\[\n\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}\n\\]",
+  "math-boundary": "公式$x$公式 与 公式，$y$。",
+  "math-code": "`$a$`\n\n```\n$b$\n```\n\n[math]x^2[/math]",
+  "inline-code-bbcode": "`[code]C1[/code]` 与 `[b]B1[/b]` 与 `[math]x^2[/math]`"
 }
