@@ -31,6 +31,12 @@ export interface CreatedTopic {
   url: string;
 }
 
+export interface CreatedReply {
+  postId: number;
+  topicId: number;
+  url: string;
+}
+
 export interface TopicMeta {
   title: string;
   slug?: string;
@@ -239,6 +245,31 @@ export class DiscourseApi {
       postId,
       topicId,
       url: `${this.site}/t/${slug ? `${encodeURIComponent(slug)}/` : ''}${topicId}`,
+    };
+  }
+
+  async createReply(input: { topicId: number; raw: string }): Promise<CreatedReply> {
+    const data = await this.request<{
+      id?: number;
+      topic_id?: number;
+      topic_slug?: string;
+      post_number?: number;
+    }>('/posts.json', {
+      method: 'POST',
+      json: { topic_id: input.topicId, raw: input.raw },
+    });
+    const postId = Number(data?.id);
+    if (!postId) {
+      throw new ApiError(0, [], '水源返回的数据缺少帖子 ID');
+    }
+    const topicId = Number(data?.topic_id) || input.topicId;
+    const slug = data?.topic_slug ? `${encodeURIComponent(String(data.topic_slug))}/` : '';
+    const base = `${this.site}/t/${slug}${topicId}`;
+    const postNumber = Number(data?.post_number);
+    return {
+      postId,
+      topicId,
+      url: Number.isFinite(postNumber) && postNumber > 0 ? `${base}/${postNumber}` : base,
     };
   }
 

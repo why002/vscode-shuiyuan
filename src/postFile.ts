@@ -1,12 +1,28 @@
 import * as vscode from 'vscode';
 import { getPostsFolder } from './config';
-import { parseFrontmatter } from './frontmatter';
+import { buildFrontmatter, parseFrontmatter } from './frontmatter';
 
 export async function isPostFile(document: vscode.TextDocument): Promise<boolean> {
   if (document.uri.scheme !== 'file') {
     return false;
   }
   return document.languageId === 'shuiyuan' || document.fileName.toLowerCase().endsWith('.shuiyuan');
+}
+
+const LINKAGE_KEYS = ['reply_to', 'topic_id', 'post_id', 'url'];
+
+export function hasPostLinkage(data: Record<string, unknown>): boolean {
+  return LINKAGE_KEYS.some((key) => {
+    const value = data[key];
+    if (value === undefined || value === null) {
+      return false;
+    }
+    if (key === 'url') {
+      return String(value).trim() !== '';
+    }
+    const id = Number(value);
+    return Number.isFinite(id) && id > 0;
+  });
 }
 
 export async function resolveDocument(arg?: unknown): Promise<vscode.TextDocument | undefined> {
@@ -21,9 +37,24 @@ export async function resolveDocument(arg?: unknown): Promise<vscode.TextDocumen
 }
 
 export async function createNewTopicFile(fileName: string): Promise<vscode.TextDocument> {
+  return createPostFile(fileName, '');
+}
+
+export async function createReplyFile(topicId: number, topicTitle: string): Promise<vscode.TextDocument> {
+  const title = topicTitle.trim();
+  const data: Record<string, unknown> = {};
+  if (title) {
+    data.topic_title = title;
+  }
+  data.reply_to = topicId;
+  const content = buildFrontmatter(data);
+  return createPostFile(`${title || `主题-${topicId}`}-回复`, content);
+}
+
+async function createPostFile(fileName: string, content: string): Promise<vscode.TextDocument> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) {
-    throw new Error('请先打开一个工作区文件夹，再新建主题');
+    throw new Error('请先打开一个工作区文件夹，再新建帖子');
   }
   const postsFolder = getPostsFolder();
   const directory = vscode.Uri.joinPath(folder.uri, postsFolder);
@@ -33,7 +64,6 @@ export async function createNewTopicFile(fileName: string): Promise<vscode.TextD
   const uniqueName = await uniqueFileName(directory, baseName);
   const fileUri = vscode.Uri.joinPath(directory, `${uniqueName}.shuiyuan`);
 
-  const content = '';
   await vscode.workspace.fs.writeFile(fileUri, new TextEncoder().encode(content));
 
   const document = await vscode.workspace.openTextDocument(fileUri);

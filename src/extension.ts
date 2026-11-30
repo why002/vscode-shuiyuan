@@ -7,10 +7,11 @@ import { getSiteUrl } from './config';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
-import { createNewTopicFile, isPostFile, resolveDocument } from './postFile';
+import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from './postFile';
 import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
+import { replyToTopicCommand } from './reply';
 import { StatusBar } from './statusBar';
 import { insertImageCommand } from './upload';
 
@@ -62,7 +63,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.window.showInformationMessage('已退出水源登录');
     }),
     vscode.commands.registerCommand('shuiyuan.newTopic', () => newTopicCommand()),
+    vscode.commands.registerCommand('shuiyuan.replyTopic', () =>
+      replyToTopicCommand(auth, api, log, (uri) => publisher.publish(uri)),
+    ),
     vscode.commands.registerCommand('shuiyuan.publish', (arg?: unknown) => publisher.publish(arg)),
+    vscode.commands.registerCommand('shuiyuan.editPost', (arg?: unknown) => publisher.publish(arg)),
     vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
@@ -76,14 +81,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const refreshContext = async (): Promise<void> => {
     const editor = vscode.window.activeTextEditor;
     let isPost = false;
+    let linked = false;
     if (editor) {
       try {
         isPost = await isPostFile(editor.document);
+        if (isPost) {
+          linked = hasPostLinkage(parseFrontmatter(editor.document.getText()).data);
+        }
       } catch {
         isPost = false;
+        linked = false;
       }
     }
     await vscode.commands.executeCommand('setContext', 'shuiyuan.isPostFile', isPost);
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.hasLinkedPost', linked);
   };
 
   context.subscriptions.push(
@@ -92,7 +103,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void preview.onActiveEditorChanged(editor);
     }),
     vscode.workspace.onDidOpenTextDocument(() => void refreshContext()),
-    vscode.workspace.onDidChangeTextDocument((event) => preview.onDocumentChanged(event.document)),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      preview.onDocumentChanged(event.document);
+      if (event.document === vscode.window.activeTextEditor?.document) {
+        void refreshContext();
+      }
+    }),
     vscode.workspace.onDidSaveTextDocument((document) => {
       void refreshContext();
       preview.onDocumentSaved(document);
@@ -199,7 +215,9 @@ async function openTopicInBrowser(): Promise<void> {
       ? data.url
       : Number(data.topic_id) > 0
         ? `${getSiteUrl()}/t/${Number(data.topic_id)}`
-        : undefined;
+        : Number(data.reply_to) > 0
+          ? `${getSiteUrl()}/t/${Number(data.reply_to)}`
+          : undefined;
   if (!url) {
     await vscode.window.showWarningMessage('当前文件还没有关联水源主题');
     return;
@@ -224,7 +242,8 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
   }
   items.push(
     { label: '$(new-file) 新建主题', action: 'shuiyuan.newTopic' },
-    { label: '$(cloud-upload) 发布 / 更新当前主题', action: 'shuiyuan.publish' },
+    { label: '$(reply) 回复主题…', action: 'shuiyuan.replyTopic' },
+    { label: '$(cloud-upload) 发布 / 更新当前帖子', action: 'shuiyuan.publish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },

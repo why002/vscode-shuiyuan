@@ -89,12 +89,30 @@
         "category": "水源"
       },
       {
+        "command": "shuiyuan.replyTopic",
+        "title": "回复主题…",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/reply.svg",
+          "dark": "resources/icons/dark/reply.svg"
+        }
+      },
+      {
         "command": "shuiyuan.publish",
-        "title": "发布 / 更新主题",
+        "title": "发布 / 更新帖子",
         "category": "水源",
         "icon": {
           "light": "resources/icons/light/publish.svg",
           "dark": "resources/icons/dark/publish.svg"
+        }
+      },
+      {
+        "command": "shuiyuan.editPost",
+        "title": "编辑帖子",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/edit.svg",
+          "dark": "resources/icons/dark/edit.svg"
         }
       },
       {
@@ -153,6 +171,10 @@
           "when": "false"
         },
         {
+          "command": "shuiyuan.editPost",
+          "when": "false"
+        },
+        {
           "command": "shuiyuan.publish",
           "when": "shuiyuan.isPostFile"
         },
@@ -181,13 +203,23 @@
         },
         {
           "command": "shuiyuan.publish",
-          "when": "shuiyuan.isPostFile",
+          "when": "shuiyuan.isPostFile && !shuiyuan.hasLinkedPost",
           "group": "navigation@10"
+        },
+        {
+          "command": "shuiyuan.editPost",
+          "when": "shuiyuan.isPostFile && shuiyuan.hasLinkedPost",
+          "group": "navigation@10"
+        },
+        {
+          "command": "shuiyuan.replyTopic",
+          "when": "shuiyuan.isPostFile && !shuiyuan.hasLinkedPost",
+          "group": "navigation@11"
         },
         {
           "command": "shuiyuan.uploadImage",
           "when": "shuiyuan.isPostFile",
-          "group": "navigation@11"
+          "group": "navigation@12"
         }
       ],
       "editor/context": [

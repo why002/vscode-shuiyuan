@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更新上海交通大学水源社区（shuiyuan.sjtu.edu.cn，Discourse）的主题首帖。UI 与提示文案全部使用中文。
+VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更新上海交通大学水源社区（shuiyuan.sjtu.edu.cn，Discourse）的主题与回帖。UI 与提示文案全部使用中文。
 
 ## 常用命令
 
@@ -24,9 +24,9 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 1. **插件只处理 `.shuiyuan` 文件**。文件识别、标题栏按钮、快捷键、资源管理器右键菜单、图片插入都只针对 `.shuiyuan`；**不得改变 `.md` 的编辑、预览、快捷键或菜单行为**（用户明确要求）。新增功能时不要为 `.md` 增加任何入口或写入逻辑。
 2. **不要移除 `.vscode/settings.json` 中的 `"debug.javascript.enableNetworkView": false`**。这是规避 VS Code 1.139+ 中 js-debug Network 视图导致扩展宿主以 code 134 崩溃的绕过方案（[microsoft/vscode#336233](https://github.com/microsoft/vscode/issues/336233)）。若 F5 闪退，先确认该设置仍在、且 VS Code 打开的是仓库根目录；也可让用户把该设置加到用户设置。
 3. **预览图标与 VS Code Markdown 的「Open Preview to the Side」保持一致**：使用 codicon `open-preview`（分栏 + 放大镜）的形状，light `#424242`、dark `#C5C5C5`。
-4. **发布设置集中填写**：标题、分类、标签在发布时弹出的设置窗口中填写；新建主题必须选择分类；更新时分类可选「保持原分类」。标题预填优先级：frontmatter `title` → 正文第一个一级标题 → 文件名。
-5. **更新已有主题用快照 diff**：依据 workspaceState 快照判断标题/分类/标签是否变化，只有变化时才 `PUT /t/{topic_id}.json`；缺省字段不覆盖，避免误清空分类或标签。
-6. **写回容错**：发布成功但写回 frontmatter 失败时，提示手动补充 `topic_id`/`post_id`，不要抛错，避免用户再次发布造成重复主题。
+4. **发布设置集中填写**：标题、分类、标签在发布时弹出的设置窗口中填写；新建主题必须选择分类；更新时分类可选「保持原分类」。标题预填优先级：frontmatter `title` → 正文第一个一级标题 → 文件名。**回复草稿（frontmatter 含 `reply_to`）不弹设置窗口**，按 `Ctrl+Alt+P` 直接发布/更新回复。
+5. **更新已有主题用快照 diff**：依据 workspaceState 快照判断标题/分类/标签是否变化，只有变化时才 `PUT /t/{topic_id}.json`；缺省字段不覆盖，避免误清空分类或标签。回复不走快照：有 `post_id` 时直接 `PUT /posts/{post_id}.json` 更新该回复。
+6. **写回容错**：发布成功但写回 frontmatter 失败时，提示手动补充 `topic_id`/`post_id`（回复为 `post_id`），不要抛错，避免用户再次发布造成重复主题/回复。
 7. **鉴权安全**：使用 Discourse 设备码授权（Device Authorization Grant）；API Key 与私钥只存 VS Code SecretStorage，任何日志/提示都不得输出 key 或私钥。
 8. **界面与错误文案用中文**；水源服务端返回的错误（如 422 的 `errors`）原样展示，不硬编码长度/标签规则。
 9. **网络与限流**：扩展宿主的 fetch 不读取系统代理；分类和 emoji 使用会话缓存，发布流程加单飞保护，注意水源约 60 次/分钟的限流。
@@ -36,13 +36,15 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 
 ## 架构速览
 
-- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` 上下文键
+- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏只显示编辑按钮）
 - `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
 - `src/api.ts`：Discourse API 封装、分类/emoji 缓存（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）、错误归一化
-- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口
+- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；回复草稿直接发布）
+- `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿
+- `src/topicLink.ts`：主题链接/ID 解析（`/t/`、`/posts/` 与纯数字）
 - `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
-- `src/postFile.ts`：`.shuiyuan` 文件识别、新建帖子、按 topic_id 查找本地文件
+- `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
@@ -69,6 +71,18 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 
 没有 frontmatter 的 `.shuiyuan` 草稿也可直接发布，发布时会自动补全。
 
+回复草稿由「回复主题…」创建，用 `reply_to` 标记目标主题；发布后写回回复的 `post_id` 与链接，再次发布即更新该回复（不写 `topic_id`，避免与主题文件的本地去重混淆）：
+
+```yaml
+---
+topic_title: 主题帖标题   # 目标主题帖标题（回复时自动写入第一行）
+reply_to: 12345        # 目标主题 ID
+post_id: 67890         # 发布后自动写入（回复的帖子 ID）
+url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
+---
+回复正文……
+```
+
 图片放在帖子同目录的 `image/` 下，正文使用 `![描述](image/文件名)` 内联语法；发布 / 更新时自动上传，发送内容与成功后写回的链接为 `upload://`。
 
 ## 快捷键
@@ -79,7 +93,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 
 ## 已知限制与 Roadmap
 
-- 仅支持主题首帖，不支持回帖。
+- 回帖已支持（主题级回复）：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`；暂不支持指定回复某一楼层。
 - 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。
 - BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。

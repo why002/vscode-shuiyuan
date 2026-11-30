@@ -5,6 +5,7 @@ import { getPostsFolder, getSiteUrl } from './config';
 import { showApiError } from './errors';
 import { buildFrontmatter, parseFrontmatter } from './frontmatter';
 import { findFileByTopicId, sanitizeFileName } from './postFile';
+import { parseTopicIdInput } from './topicLink';
 
 interface TopicMetaSnapshot {
   title: string;
@@ -75,7 +76,7 @@ export class Puller {
       return;
     }
     try {
-      const topicId = await this.parseTopicId(input.trim());
+      const topicId = await parseTopicIdInput(this.api, input.trim());
       if (!topicId) {
         await vscode.window.showErrorMessage('无法识别主题 ID');
         return;
@@ -84,23 +85,6 @@ export class Puller {
     } catch (error) {
       await showApiError(error, this.auth, this.log);
     }
-  }
-
-  private async parseTopicId(input: string): Promise<number | undefined> {
-    const postMatch = /\/posts\/(\d+)/.exec(input);
-    if (postMatch) {
-      const post = await this.api.getPost(Number(postMatch[1]));
-      const topicId = Number(post?.topic_id);
-      return Number.isFinite(topicId) && topicId > 0 ? topicId : undefined;
-    }
-    const topicMatch = /\/t\/(?:[^/\s]+\/)?(\d+)/.exec(input);
-    if (topicMatch) {
-      return Number(topicMatch[1]);
-    }
-    if (/^\d+$/.test(input)) {
-      return Number(input);
-    }
-    return undefined;
   }
 
   async openTopic(topicId: number): Promise<void> {

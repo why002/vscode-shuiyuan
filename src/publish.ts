@@ -17,6 +17,7 @@ interface TopicMetaSnapshot {
 
 export class Publisher {
   private dialog?: PublishDialog;
+  private replySubmitting = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -26,10 +27,6 @@ export class Publisher {
   ) {}
 
   async publish(arg?: unknown): Promise<void> {
-    if (this.revealIfOpen()) {
-      return;
-    }
-
     const document = await resolveDocument(arg);
     if (!document) {
       await vscode.window.showWarningMessage('请先打开一个水源帖子文件');
@@ -45,6 +42,20 @@ export class Publisher {
     }
     if (!parsed.body.replace(/\r\n/g, '\n').trim()) {
       await vscode.window.showErrorMessage('正文为空，无法发布');
+      return;
+    }
+
+    const replyTo = toPositiveInt(parsed.data.reply_to);
+    if (parsed.data.reply_to !== undefined && parsed.data.reply_to !== null && !replyTo) {
+      await vscode.window.showErrorMessage('frontmatter 中的 reply_to 无效，请填写要回复的主题 ID');
+      return;
+    }
+    if (replyTo) {
+      await this.publishReply(document, replyTo);
+      return;
+    }
+
+    if (this.revealIfOpen()) {
       return;
     }
 
@@ -189,6 +200,72 @@ export class Publisher {
     void this.notify('主题已更新', url);
   }
 
+  private async publishReply(document: vscode.TextDocument, replyTo: number): Promise<void> {
+    if (this.replySubmitting) {
+      await vscode.window.showInformationMessage('回复正在发布，请稍候');
+      return;
+    }
+    this.replySubmitting = true;
+    try {
+      if (!(await ensureLoggedIn(this.auth))) {
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = parseFrontmatter(document.getText());
+      } catch (error) {
+        await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      const body = parsed.body.replace(/\r\n/g, '\n');
+      if (!body.trim()) {
+        await vscode.window.showErrorMessage('正文为空，无法发布');
+        return;
+      }
+      const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
+      const raw = prepared.raw.trimEnd();
+      if (!raw.trim()) {
+        await vscode.window.showErrorMessage('正文为空，无法发布');
+        return;
+      }
+
+      const postId = toPositiveInt(parsed.data.post_id);
+      if (!postId) {
+        const created = await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: '正在发布回复…' },
+          () => this.api.createReply({ topicId: replyTo, raw }),
+        );
+
+        await this.writeBack(document, { post_id: created.postId, url: created.url }, `post_id=${created.postId}`);
+        await this.rewriteImages(document, prepared.replacements);
+        await this.cleanupImages(document);
+
+        this.log(`已发布回复 topic=${replyTo} post=${created.postId}`);
+        void this.notify('回复已发布', created.url);
+        return;
+      }
+
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: '正在更新回复…' },
+        () => this.api.updatePost(postId, raw),
+      );
+      await this.rewriteImages(document, prepared.replacements);
+      await this.cleanupImages(document);
+
+      const url =
+        typeof parsed.data.url === 'string' && parsed.data.url
+          ? parsed.data.url
+          : `${getSiteUrl()}/t/${replyTo}`;
+      this.log(`已更新回复 topic=${replyTo} post=${postId}`);
+      void this.notify('回复已更新', url);
+    } catch (error) {
+      await showApiError(error, this.auth, this.log);
+    } finally {
+      this.replySubmitting = false;
+    }
+  }
+
   private computeDefaults(
     document: vscode.TextDocument,
     data: Record<string, unknown>,
@@ -233,7 +310,7 @@ export class Publisher {
       const message = error instanceof Error ? error.message : String(error);
       this.log(`写回 frontmatter 失败：${message}`);
       await vscode.window.showErrorMessage(
-        `主题已提交，但无法写回本地文件：${message}${hint ? `。请手动补充 ${hint}` : ''}`,
+        `已提交，但无法写回本地文件：${message}${hint ? `。请手动补充 ${hint}` : ''}`,
       );
     }
   }
@@ -251,7 +328,7 @@ export class Publisher {
       const message = error instanceof Error ? error.message : String(error);
       this.log(`改写本地图片链接失败：${message}`);
       await vscode.window.showErrorMessage(
-        `主题已提交，但无法改写本地图片链接：${message}。可稍后再次发布/更新，已上传的图片不会重复上传。`,
+        `已提交，但无法改写本地图片链接：${message}。可稍后再次发布/更新，已上传的图片不会重复上传。`,
       );
     }
   }

@@ -101,7 +101,7 @@ export async function writeFrontmatter(
     applied = await apply();
   }
   if (!applied) {
-    throw new Error('无法写入 frontmatter（文件可能被占用或存在并发编辑），请手动补充 topic_id / post_id');
+    throw new Error('无法写入 frontmatter（文件可能被占用或存在并发编辑），请手动补充关联字段');
   }
 }
 
