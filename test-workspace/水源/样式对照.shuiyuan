@@ -1,0 +1,187 @@
+这是一份用于对照「水源预览」与站点渲染样式的测试帖，按小节列出 HTML、Markdown 与 BBCode 的各种写法。看样式即可，忽略文字内容。
+
+# 一级标题 H1
+
+## 二级标题 H2
+
+### 三级标题 H3
+
+#### 四级标题 H4
+
+##### 五级标题 H5
+
+###### 六级标题 H6
+
+## Markdown 基础
+
+普通段落，**粗体**、*斜体*、***粗斜体***、~~删除线~~、`行内代码`、<u>HTML 下划线</u>。
+
+高亮语法：==高亮文本==（确认站点是否支持该语法）。
+
+链接：[水源首页](https://shuiyuan.sjtu.edu.cn)、自动链接 https://shuiyuan.sjtu.edu.cn、提及 @discobot、表情 :smile: :heart:
+
+硬换行（行末两个空格）：
+第一行  
+第二行
+
+- 无序列表项
+  - 嵌套列表项
+- 第二项
+
+1. 有序列表项
+2. 第二项
+
+> 引用段落，里面包含 **粗体** 和 `代码`。
+
+| 表头 A | 表头 B |
+| --- | --- |
+| 单元格 | `code` |
+| 第二行 | 普通文字 |
+
+---
+
+脚注引用[^1]。
+
+[^1]: 脚注内容。
+
+```js
+const hello = '水源';
+console.log(hello);
+```
+
+```
+纯文本代码块
+第二行
+```
+
+    缩进代码块
+    第二行
+
+![示例图片](upload://ndyurY1Vy80ccvQtSAjO3VRFYLy.gif)
+
+## HTML 行内标签
+
+粗体：`<b>` <b>粗体 B</b>　`<strong>` <strong>强调 strong</strong>
+
+斜体：`<i>` <i>斜体 I</i>　`<em>` <em>强调 em</em>
+
+下划线：`<u>` <u>下划线 U</u>　`<ins>` <ins>插入 ins</ins>
+
+删除线：`<s>` <s>删除线 S</s>　`<strike>` <strike>删除线 strike</strike>　`<del>` <del>删除 del</del>
+
+高亮：`<mark>` <mark>高亮 mark</mark>
+
+字号：`<small>` <small>小号 small</small>　`<big>` <big>大号 big</big>　嵌套：<big>大 <big>内层</big></big>　<small>小 <small>内层</small></small>
+
+上下标：`<sup>` x<sup>2</sup>　`<sub>` H<sub>2</sub>O　嵌套：x<sup>1<sup>2</sup></sup>
+
+按键：`<kbd>` <kbd>Ctrl</kbd> + <kbd>C</kbd>
+
+代码与语义：`<code>` <code>inline html code</code>　`<abbr>` <abbr title="HyperText Markup Language">HTML</abbr>　`<cite>` <cite>引用来源</cite>　`<dfn>` <dfn>术语定义</dfn>
+
+其他语义：`<q>` <q>行内引用</q>　`<var>` <var>x</var>　`<samp>` <samp>示例输出</samp>　`<tt>` <tt>等宽 tt</tt>
+
+颜色：`<font>` <font color="red">红色字</font>　`<span>` <span style="color:red">红色 span</span>
+
+链接与换行：`<a>` <a href="https://shuiyuan.sjtu.edu.cn">HTML 链接</a>　`<br>` 第一行<br>第二行
+
+## HTML 块级标签
+
+<center>居中的一行（center）</center>
+
+<div align="center">居中的一行（div align）</div>
+
+<p align="center">居中段落（p align）</p>
+
+<details>
+<summary>可折叠详情（details）</summary>
+折叠内容，含 **Markdown** 原文。
+</details>
+
+<blockquote>引用块（blockquote）</blockquote>
+
+<pre>预格式化 pre
+第二行</pre>
+
+<hr>
+
+<ul>
+<li>HTML 列表项 1</li>
+<li>HTML 列表项 2</li>
+</ul>
+
+<dl>
+<dt>术语</dt>
+<dd>术语说明</dd>
+</dl>
+
+<table>
+<tr><th>表头</th><td>单元格</td></tr>
+</table>
+
+<h3>HTML 标题 h3</h3>
+
+## BBCode 行内
+
+[b]粗体[/b]　[i]斜体[/i]　[u]下划线[/u]　[s]删除线[/s]　[small]小号文字[/small]
+
+[color=red]红色文字[/color]　[size=150]150% 字号[/size]
+
+[code]行内代码[/code]
+
+[url=https://shuiyuan.sjtu.edu.cn]水源链接[/url]　[url]https://shuiyuan.sjtu.edu.cn[/url]　[email]test@example.com[/email]
+
+[code]
+const block = '多行 code';
+console.log(block);
+[/code]
+
+## BBCode 块级
+
+[quote]一段引用内容[/quote]
+
+[quote=discobot]带出处的引用[/quote]
+
+[spoiler]这是剧透内容[/spoiler]
+
+[details=可折叠详情]
+详情内容，含 **Markdown**。
+[/details]
+
+[center]居中的一行（center）[/center]
+
+[indent]缩进引用样式的内容[/indent]
+
+[excerpt]这段内容用于主题列表摘要[/excerpt]
+
+[wrap=test]
+自定义容器内容
+[/wrap]
+
+本地化日期：[date=2026-01-01 timezone="Asia/Shanghai"]
+
+日期范围：[date-range from=2026-01-01 to=2026-01-05 timezone="Asia/Shanghai"]
+
+[grid]
+![想要](upload://AqHg58EsABHgdM3w2kcdEs4dhH7.gif)
+![刀子](upload://mSjEq8U56SWoQvVaNNGBQIqqHdI.gif)
+[/grid]
+
+[grid mode=carousel]
+![biubiu](upload://ndyurY1Vy80ccvQtSAjO3VRFYLy.gif)
+![想要](upload://AqHg58EsABHgdM3w2kcdEs4dhH7.gif)
+![刀子](upload://mSjEq8U56SWoQvVaNNGBQIqqHdI.gif)
+![窝囊 (1)](upload://zXQbPCPF2pST8lI5h0WZuOq3gzZ.gif)
+[/grid]
+
+[poll type=regular results=always chartType=bar]
+# 投票样式测试
+* 选项 A
+* 选项 B
+[/poll]
+
+## BBCode 不支持（应原样显示）
+
+[sub]SUB[/sub] [sup]SUP[/sup] [del]DEL[/del] [ins]INS[/ins] [mark]MARK[/mark] [hr] [math]x^2[/math]
+
+[left]LF[/left] [right]RT[/right] [justify]JS[/justify] [floatl]FL[/floatl] [floatr]FR[/floatr]

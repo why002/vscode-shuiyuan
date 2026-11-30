@@ -31,7 +31,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 8. **界面与错误文案用中文**；水源服务端返回的错误（如 422 的 `errors`）原样展示，不硬编码长度/标签规则。
 9. **网络与限流**：扩展宿主的 fetch 不读取系统代理；分类和 emoji 使用会话缓存，发布流程加单飞保护，注意水源约 60 次/分钟的限流。
 10. **代码风格**：保持精简，不写无意义注释；不做与当前任务无关的重构；新增依赖前先确认必要性。
-11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@某某某` 之类的占位。
+11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@discobot` 这类站点内置机器人占位。
 12. **图片工作流**：插入图片复制到帖子同目录 `image/` 并插入相对链接；发布/更新时按内容 sha256 缓存上传，发送内容与成功后写回的链接使用 `upload://`；任一张图片校验或上传失败都要中止发布并给出中文提示（含行号）；发布成功后清理当前帖子 `image/` 中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站，失败跳过）。
 
 ## 架构速览
@@ -48,6 +48,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
+- `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
@@ -94,8 +95,8 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 ## 已知限制与 Roadmap
 
 - 回帖已支持（主题级回复）：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`；暂不支持指定回复某一楼层。
-- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。
-- BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）。
+- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
+- BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
 
 ## 仓库与提交

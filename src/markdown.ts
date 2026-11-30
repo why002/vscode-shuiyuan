@@ -7,6 +7,8 @@ export interface RenderContext {
   resolveImage?: (src: string) => string | undefined;
 }
 
+const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[^>]*>/gi;
+
 export function renderPostMarkdown(markdown: string, context: RenderContext): string {
   const md = createMarkdown(context.emojiMap);
   const defaultImageRule =
@@ -24,11 +26,34 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
 
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
   let html = md.render(transformBbcode(normalized));
+  html = html.replace(SITE_STRIPPED_HTML_TAGS, '');
+  html = addFootnoteTitles(html);
   html = html.replace(
     /upload:\/\/([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)?)/g,
     `${context.siteUrl}/uploads/short-url/$1`,
   );
   return html;
+}
+
+function addFootnoteTitles(html: string): string {
+  const notes = new Map<string, string>();
+  for (const match of html.matchAll(/<li id="fn([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
+    notes.set(
+      match[1],
+      match[2]
+        .replace(/<a[^>]*class="footnote-backref"[^>]*>[\s\S]*?<\/a>/g, '')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/"/g, '&quot;'),
+    );
+  }
+  if (notes.size === 0) {
+    return html;
+  }
+  return html.replace(/<a href="#fn([^"]+)"([^>]*)>/g, (all, id: string, rest: string) =>
+    notes.has(id) ? `<a href="#fn${id}" title="${notes.get(id)}"${rest}>` : all,
+  );
 }
 
 export function collectImageSources(markdown: string): string[] {
@@ -145,9 +170,9 @@ function transformBbcode(text: string): string {
 }
 
 function transformBbcodeText(text: string): string {
-  const codeBlocks: Array<{ content: string; block: boolean }> = [];
+  const codeBlocks: string[] = [];
   const withoutCode = text.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, content: string) => {
-    const index = codeBlocks.push({ content: content.replace(/^\n+|\n+$/g, ''), block: content.includes('\n') }) - 1;
+    const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
     return `\u0000SYC${index}\u0000`;
   });
   const transformed = withoutCode
@@ -163,21 +188,10 @@ function transformBbcodeText(text: string): string {
     .split('\n')
     .map(transformBbcodeLine)
     .join('\n');
-  // 代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写
-  return transformed.replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) => {
-    const code = codeBlocks[Number(index)];
-    return code.block ? toCodeFence(code.content) : toCodeSpan(code.content);
-  });
-}
-
-function toCodeSpan(content: string): string {
-  let maxRun = 0;
-  for (const run of content.match(/`+/g) ?? []) {
-    maxRun = Math.max(maxRun, run.length);
-  }
-  const fence = '`'.repeat(maxRun + 1);
-  const pad = content.startsWith('`') || content.endsWith('`') ? ' ' : '';
-  return `${fence}${pad}${content}${pad}${fence}`;
+  // 代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写；站点把 [code] 一律渲染为代码块
+  return transformed.replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) =>
+    toCodeFence(codeBlocks[Number(index)]),
+  );
 }
 
 function toCodeFence(content: string): string {
@@ -191,12 +205,15 @@ function toCodeFence(content: string): string {
 
 function transformBbcodeLine(line: string): string {
   return line
-    .replace(/(?<!!)\[spoiler\]/gi, '<span class="spoiler">')
-    .replace(/(?<!!)\[\/spoiler\]/gi, '</span>')
+    .replace(/(?<!!)\[spoiler\]/gi, '\n\n<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">\n\n')
+    .replace(/(?<!!)\[\/spoiler\]/gi, '\n\n</div>\n\n')
     .replace(/(?<!!)\[quote(?:=([^\]]*))?\]/gi, (_match: string, author: string | undefined) => {
       const name = (author ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '');
       const attrs = name ? ` data-username="${escapeAttribute(name)}"` : '';
-      const title = name ? `<div class="title">${escapeHtml(name)}:</div>` : '';
+      const initial = Array.from(name)[0] ?? '';
+      const title = name
+        ? `<div class="title"><span class="quote-avatar" data-initial="${escapeAttribute(initial.toUpperCase())}"></span>${escapeHtml(name)}:</div>`
+        : '';
       return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote>\n\n`;
     })
     .replace(/(?<!!)\[\/quote\]/gi, '\n\n</blockquote></aside>\n\n')
@@ -215,15 +232,15 @@ function transformBbcodeLine(line: string): string {
     .replace(/(?<!!)\[\/grid\]/gi, '\n\n</div>\n\n')
     .replace(/(?<!!)\[wrap(?:=([^\]]*))?\]/gi, (_match: string, name: string | undefined) => {
       const value = escapeAttribute((name ?? '').trim());
-      return `\n\n<div class="bbcode-wrap"${value ? ` data-wrap="${value}"` : ''}>\n\n`;
+      return `\n\n<div class="d-wrap"${value ? ` data-wrap="${value}"` : ''}>\n\n`;
     })
     .replace(/(?<!!)\[\/wrap\]/gi, '\n\n</div>\n\n')
     .replace(/(?<!!)\[b\]/gi, '<strong>')
     .replace(/(?<!!)\[\/b\]/gi, '</strong>')
     .replace(/(?<!!)\[i\]/gi, '<em>')
     .replace(/(?<!!)\[\/i\]/gi, '</em>')
-    .replace(/(?<!!)\[u\]/gi, '<u>')
-    .replace(/(?<!!)\[\/u\]/gi, '</u>')
+    .replace(/(?<!!)\[u\]/gi, '<span style="text-decoration: underline">')
+    .replace(/(?<!!)\[\/u\]/gi, '</span>')
     .replace(/(?<!!)\[s\]/gi, '<s>')
     .replace(/(?<!!)\[\/s\]/gi, '</s>')
     .replace(/(?<!!)\[small\]/gi, '<span style="font-size:x-small">')
@@ -274,6 +291,9 @@ function renderDateRange(attrsText: string): string | undefined {
   return from && to ? `${from}→${to}` : undefined;
 }
 
+const DATE_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><ellipse cx="8" cy="8" rx="3" ry="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M1.5 8h13M2.5 5h11M2.5 11h11" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+
 function buildDateSpan(attrs: Record<string, string>, range?: 'from' | 'to'): string | undefined {
   const date = range === 'from' ? attrs.from : range === 'to' ? attrs.to : attrs.date;
   if (!date) {
@@ -283,17 +303,36 @@ function buildDateSpan(attrs: Record<string, string>, range?: 'from' | 'to'): st
   if (!iso) {
     return undefined;
   }
-  const text = attrs.format ? formatZonedDate(iso, attrs.timezone, attrs.format) : iso;
+  const text = attrs.format
+    ? formatZonedDate(iso, attrs.timezone, attrs.format)
+    : formatLocalizedDate(iso, attrs.timezone, Boolean(attrs.time));
+  const title = formatDateTitle(iso, attrs.timezone);
   const dataAttrs = [
     `data-date="${escapeAttribute(date)}"`,
     attrs.time ? `data-time="${escapeAttribute(attrs.time)}"` : '',
     attrs.timezone ? `data-timezone="${escapeAttribute(attrs.timezone)}"` : '',
     attrs.format ? `data-format="${escapeAttribute(attrs.format)}"` : '',
     range ? `data-range="${range}"` : '',
+    title ? `title="${escapeAttribute(title)}"` : '',
   ]
     .filter(Boolean)
     .join(' ');
-  return `<span class="discourse-local-date" ${dataAttrs}>${escapeHtml(text)}</span>`;
+  return `<span class="discourse-local-date" ${dataAttrs}>${DATE_ICON}${escapeHtml(text)}</span>`;
+}
+
+function formatDateTitle(iso: string, timezone: string | undefined): string {
+  const options: Intl.DateTimeFormatOptions = { dateStyle: 'full', timeStyle: 'short' };
+  if (timezone) {
+    options.timeZone = timezone;
+  }
+  let text: string;
+  try {
+    text = new Intl.DateTimeFormat('zh-CN', options).format(new Date(Date.parse(iso)));
+  } catch {
+    return '';
+  }
+  const city = timezone ? timezone.split('/').pop()?.replace(/_/g, ' ') ?? '' : '';
+  return city ? `${city} ${text}` : text;
 }
 
 function zonedDateToUtcIso(date: string, time: string | undefined, timezone: string | undefined): string | undefined {
@@ -352,6 +391,24 @@ function zonedParts(ms: number, timeZone: string): { year: number; month: number
     minute: values.minute ?? 0,
     second: values.second ?? 0,
   };
+}
+
+function formatLocalizedDate(iso: string, timezone: string | undefined, withTime: boolean): string {
+  const options: Intl.DateTimeFormatOptions = {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+  };
+  if (timezone) {
+    options.timeZone = timezone;
+  }
+  try {
+    return new Intl.DateTimeFormat('zh-CN', options).format(new Date(Date.parse(iso)));
+  } catch {
+    const parts = zonedParts(Date.parse(iso), timezone || 'UTC');
+    return `${parts.year}年${parts.month}月${parts.day}日`;
+  }
 }
 
 function formatZonedDate(iso: string, timezone: string | undefined, format: string): string {

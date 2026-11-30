@@ -6,6 +6,7 @@ import { showBbcodeHelp } from './bbcodeHelp';
 import { getSiteUrl } from './config';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
+import { registerHtmlCompletion } from './htmlCompletion';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from './postFile';
 import { PreviewManager } from './preview';
@@ -39,6 +40,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     registerEmojiCompletion(api, auth, log),
     registerBbcodeCompletion(),
+    registerHtmlCompletion(),
   );
 
   context.subscriptions.push(
