@@ -29,6 +29,8 @@
     "build": "node esbuild.js",
     "watch": "node esbuild.js --watch",
     "typecheck": "tsc --noEmit",
+    "preview:check": "node scripts/preview-check.mjs",
+    "preview:capture": "node scripts/preview-check.mjs capture-code",
     "vscode:prepublish": "node esbuild.js --production",
     "package": "vsce package --no-dependencies"
   },
@@ -126,6 +128,11 @@
       {
         "command": "shuiyuan.selectCategory",
         "title": "选择分类",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.bbcodeHelp",
+        "title": "BBCode 使用说明",
         "category": "水源"
       },
       {

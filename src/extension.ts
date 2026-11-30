@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { DiscourseApi } from './api';
 import { AuthService, ensureLoggedIn } from './auth';
+import { registerBbcodeCompletion } from './bbcodeCompletion';
+import { showBbcodeHelp } from './bbcodeHelp';
 import { getSiteUrl } from './config';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
@@ -35,6 +37,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void preview.onAuthChanged();
     }),
     registerEmojiCompletion(api, auth, log),
+    registerBbcodeCompletion(),
   );
 
   context.subscriptions.push(
@@ -65,6 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
     vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
+    vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
     vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
     vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth)),
   );
@@ -226,6 +230,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
     { label: '$(symbol-namespace) 选择分类', action: 'shuiyuan.selectCategory' },
+    { label: '$(book) BBCode 使用说明', action: 'shuiyuan.bbcodeHelp' },
     { label: '$(globe) 在浏览器打开主题', action: 'shuiyuan.openInBrowser' },
   );
 

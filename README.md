@@ -5,8 +5,10 @@
 ## 功能
 
 - **`.shuiyuan` 专用格式**：注册自定义语言，frontmatter 使用 YAML 语法、正文使用 Markdown 语法高亮；插件只处理 `.shuiyuan` 文件，`.md` 的编辑、预览和快捷键行为完全不受影响。
-- **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[spoiler]`、`[details]`、`[quote]`、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
+- **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示）、`[wrap]`、`[date]`/`[date-range]`、行内 `[b][i][u][s][small][color][size][code][url][email][img]`、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
 - **emoji 补全**：在 `.shuiyuan` 中输入 `:` 触发短码补全（含 `:smile:` 等旧短码别名），选中后插入 `:短码:`；候选项详情中显示对应表情图片，需登录后使用。
+- **BBCode 补全**：输入 `[` 触发块级（`[quote]`、`[details=标题]`、`[spoiler]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap=名字]`、`[date=日期]`、`[date-range=范围]`）与行内（`[b]`、`[i]`、`[u]`、`[s]`、`[small]`、`[color=颜色]`、`[size=字号]`、`[code]`、`[url=链接]`、`[email]`、`[img]`）标签，输入 `[/` 列出闭合标签；`[poll]`、`[grid]` 支持参数补全（`type=`、`results=`、`chartType=`、`mode=` 等），候选项详情面板显示用法说明；插入开标签时自动补上闭合标签，光标停在中间。
+- **BBCode 使用说明**：运行「水源: BBCode 使用说明」（命令面板或状态栏菜单）打开内置参考页，列出全部支持的标签、`poll`/`grid` 参数表与示例；补全详情面板中的链接可一键打开。
 - **浏览器授权登录**：使用 Discourse 设备码授权流程，无需手动复制 API Key，登录信息保存在 VS Code SecretStorage。
 - **发布设置窗口**：发布/更新时弹出一个窗口，集中填写标题、分类、标签；标题默认用 frontmatter `title`、正文一级标题或文件名预填，确认后发布。
 - **新建主题**：只需输入文件名即可创建 `.shuiyuan` 草稿，标题、分类、标签留到发布时再填。
@@ -65,7 +67,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 - 草稿阶段的本地图片（如 `image/示例.png`）会直接预览本地文件。
 - 发布成功后会清理当前帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站）；正文已改写为 `upload://` 的本地副本也在清理范围内。
 - 暂不支持：onebox 卡片、hashtag、KaTeX 数学公式、代码语法高亮（highlight.js）。
-- BBCode 目前支持 `[quote]`、`[spoiler]`、`[details]` 子集；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片）。**BBCode 自动补全计划在后续版本提供**。
+- BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b]`/`[i]`/`[u]`/`[s]`/`[small]`/`[color]`/`[size]`/`[code]`/`[url]`/`[email]`/`[img]`，输入 `[` 可自动补全（含闭合标签）；`[poll]` 在预览中按站点发布后的样式静态展示（选项、投票人数与说明，不可投票），`[grid mode=carousel]` 预览为可切换的轮播（箭头、圆点或计数），`[date]` 预览显示为 UTC 时间或 `format` 格式（网页端按读者时区显示）。emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片）。
 
 ## 已知限制
 

@@ -1,0 +1,23 @@
+{
+  "capturedAt": "2026-11-30T08:13:19.775Z",
+  "results": {
+    "center": "<div style=\"text-align:center\"><p>CEN1</p>\n</div>",
+    "color": "<p><span style=\"color:red\">COL1</span></p>",
+    "date": "<p><span class=\"discourse-local-date\" data-date=\"2026-01-01\" data-email-preview=\"2025年12月31日星期三 16:00 UTC\" data-timezone=\"Asia/Shanghai\">2025-12-31T16:00:00Z</span></p>",
+    "details": "<details>\n<summary>\n标题</summary>\n<p>D1</p>\n</details>",
+    "excerpt": "<div class=\"excerpt\">\n<p>EX1</p>\n</div>",
+    "grid": "<div class=\"d-image-grid\">\n<p><img src=\"https://shuiyuan.sjtu.edu.cn/images/favicon.ico\" alt=\"图\"></p>\n</div>",
+    "indent": "<blockquote class=\"indent\">\n<p>IND1</p>\n</blockquote>",
+    "inline": "<p><span class=\"bbcode-b\">B1</span> <span class=\"bbcode-i\">I1</span> <span class=\"bbcode-u\">U1</span> <span class=\"bbcode-s\">S1</span> <code>C1</code> <a href=\"https://example.com\" data-bbcode=\"true\">L1</a> <a href=\"https://example.com\" data-bbcode=\"true\">https://example.com</a> <a href=\"mailto:e@x.com\" data-bbcode=\"true\">e@x.com</a> <img src=\"https://shuiyuan.sjtu.edu.cn/images/favicon.ico\" alt role=\"presentation\"></p>",
+    "poll": "<div class=\"poll\" data-poll-charttype=\"bar\" data-poll-name=\"t\" data-poll-results=\"always\" data-poll-status=\"open\" data-poll-type=\"regular\">\n<div class=\"poll-container\">\n<div class=\"poll-title\">Q1</div>\n<ul>\n<li data-poll-option-id=\"5c24fc1df56d764b550ceae1b9319125\">A</li>\n<li data-poll-option-id=\"e89dec30bbd9bf50fabf6a05b4324edf\">B</li>\n</ul>\n</div>\n<div class=\"poll-info\">\n<div class=\"poll-info_counts\">\n<div class=\"poll-info_counts-count\">\n<span class=\"info-number\">0</span>\n<span class=\"info-label\">投票人</span>\n</div>\n</div>\n</div>\n</div>",
+    "quote": "<aside class=\"quote no-group\">\n<blockquote>\n<p>Q1</p>\n</blockquote>\n</aside>\n<aside class=\"quote no-group\" data-username=\"某某\">\n<div class=\"title\">\n<div class=\"quote-controls\"></div>\n 某某:</div>\n<blockquote>\n<p>Q2</p>\n</blockquote>\n</aside>",
+    "size": "<p><span style=\"font-size:5%\">SIZ1</span></p>",
+    "small": "<p><span style=\"font-size:x-small\">SM1</span></p>",
+    "spoiler": "<div class=\"spoiler\">\n<p>SP1</p>\n</div>",
+    "unsupported-align": "<p>[left]LF1[/left] [right]RT1[/right] [justify]JS1[/justify] [floatl]FL1[/floatl] [floatr]FR1[/floatr]</p>",
+    "unsupported-formatting": "<p>[sub]SUB1[/sub] [sup]SUP1[/sup] [del]DEL1[/del] [ins]INS1[/ins] [mark]MARK1[/mark] [hr]</p>",
+    "unsupported-math": "<p>[math]x^2[/math]</p>",
+    "wrap": "<div class=\"d-wrap\" data-wrap=\"test\">\n<p>W1</p>\n</div>"
+  },
+  "siteVersion": "2026.11.0-latest.2"
+}

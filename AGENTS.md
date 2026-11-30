@@ -13,6 +13,8 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `npm run build`：esbuild 开发构建（含 sourcemap）
 - `npm run watch`：监听构建
 - `npm run package`：生产构建并用 vsce 打包出 `vscode-shuiyuan-*.vsix`
+- `npm run preview:check`：预览对照回归（本地渲染 vs 站点引擎快照 `scripts/preview-check/site-render.json`）
+- `npm run preview:capture`：打印浏览器采集脚本，在已登录水源页面控制台执行后把 JSON 存为快照
 
 提交前至少执行 `npm run typecheck && npm run build`；发布前执行 `npm run package`。
 调试：用 VS Code 打开仓库根目录，按 F5 启动扩展开发宿主，会自动打开 `test-workspace`。
@@ -43,10 +45,13 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建帖子、按 topic_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
+- `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
+- `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
 - `test-workspace/水源/示例主题.shuiyuan`：F5 调试与预览回归样例
+- `scripts/preview-check.mjs` + `scripts/preview-check/`：预览对照回归，样本集 + 站点引擎快照 + 残留差异对比；站点升级后重新采集快照并运行 `npm run preview:check`，即可发现 BBCode 支持变化
 
 ## 文件格式
 
@@ -75,8 +80,8 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 ## 已知限制与 Roadmap
 
 - 仅支持主题首帖，不支持回帖。
-- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]` 子集。
-- BBCode 自动补全计划在后续版本实现；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）。
+- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。
+- BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
 
 ## 仓库与提交

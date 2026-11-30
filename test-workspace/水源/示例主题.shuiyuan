@@ -20,6 +20,42 @@ tags: []
 详情内容，支持 Markdown。
 [/details]
 
+[poll type=multiple  results=always chartType=bar]
+# 新功能测试：午饭吃什么？
+* 食堂
+* 外卖
+[/poll]
+
+[b]BBCode 粗体[/b]、[i]斜体[/i]、[u]下划线[/u]、[s]删除线[/s]、[small]小号文字[/small]、[color=red]红色文字[/color]、[size=150]150% 字号[/size]、[code][b]代码里的标签不生效[/b][/code]、[url=https://shuiyuan.sjtu.edu.cn]水源链接[/url]
+
+[center]居中的一行[/center]
+
+[indent]
+缩进引用样式的内容
+[/indent]
+
+[excerpt]
+这段内容用于主题列表摘要
+[/excerpt]
+
+本地化日期：[date=2026-01-01 timezone="Asia/Shanghai"]，范围：[date-range from=2026-01-01 to=2026-01-05 timezone="Asia/Shanghai"]
+
 @某某某 你好！
 
 发布前请运行「水源: 选择分类」，或在发布时于弹出的列表中选择分类。
+
+图片网格（默认两列排列）：
+
+[grid]
+![biubiu](image/biubiu.gif)
+![想要](image/想要.gif)
+[/grid]
+
+图片轮播（`mode=carousel`，箭头 / 圆点切换）：
+
+[grid mode=carousel]
+![biubiu](image/biubiu.gif)
+![想要](image/想要.gif)
+![刀子](image/刀子.gif)
+![窝囊 (1)](image/窝囊%20%281%29.gif)
+[/grid]

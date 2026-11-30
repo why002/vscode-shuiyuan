@@ -121,29 +121,537 @@ function emojiRule(md: MarkdownIt, emojiMap: Map<string, string>): void {
 function transformBbcode(text: string): string {
   const lines = text.split('\n');
   const output: string[] = [];
+  let buffer: string[] = [];
   let inFence = false;
+  const flush = (): void => {
+    if (buffer.length) {
+      output.push(transformBbcodeText(buffer.join('\n')));
+      buffer = [];
+    }
+  };
   for (const line of lines) {
     if (/^\s*(```|~~~)/.test(line)) {
+      flush();
       inFence = !inFence;
       output.push(line);
-      continue;
+    } else if (inFence) {
+      output.push(line);
+    } else {
+      buffer.push(line);
     }
-    output.push(inFence ? line : transformBbcodeLine(line));
   }
+  flush();
   return output.join('\n');
+}
+
+function transformBbcodeText(text: string): string {
+  const codeBlocks: Array<{ content: string; block: boolean }> = [];
+  const withoutCode = text.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, content: string) => {
+    const index = codeBlocks.push({ content: content.replace(/^\n+|\n+$/g, ''), block: content.includes('\n') }) - 1;
+    return `\u0000SYC${index}\u0000`;
+  });
+  const transformed = withoutCode
+    .replace(/(?<!!)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi, (_match: string, attrs: string, body: string) =>
+      renderPoll(attrs, body),
+    )
+    .replace(/(?<!!)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi, (match: string, attrs: string, inner: string) => {
+      if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
+        return match;
+      }
+      return renderImageCarousel(inner) ?? match;
+    })
+    .split('\n')
+    .map(transformBbcodeLine)
+    .join('\n');
+  // 代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写
+  return transformed.replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) => {
+    const code = codeBlocks[Number(index)];
+    return code.block ? toCodeFence(code.content) : toCodeSpan(code.content);
+  });
+}
+
+function toCodeSpan(content: string): string {
+  let maxRun = 0;
+  for (const run of content.match(/`+/g) ?? []) {
+    maxRun = Math.max(maxRun, run.length);
+  }
+  const fence = '`'.repeat(maxRun + 1);
+  const pad = content.startsWith('`') || content.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${content}${pad}${fence}`;
+}
+
+function toCodeFence(content: string): string {
+  let maxRun = 0;
+  for (const run of content.match(/`+/g) ?? []) {
+    maxRun = Math.max(maxRun, run.length);
+  }
+  const fence = '`'.repeat(Math.max(3, maxRun + 1));
+  return `\n\n${fence}\n${content}\n${fence}\n\n`;
 }
 
 function transformBbcodeLine(line: string): string {
   return line
-    .replace(/\[spoiler\]/gi, '<span class="spoiler">')
-    .replace(/\[\/spoiler\]/gi, '</span>')
-    .replace(/\[quote(?:=[^\]]*)?\]/gi, '\n\n<blockquote>\n\n')
-    .replace(/\[\/quote\]/gi, '\n\n</blockquote>\n\n')
-    .replace(/\[details(?:=([^\]\n]*))?\]/gi, (_match: string, title: string | undefined) => {
+    .replace(/(?<!!)\[spoiler\]/gi, '<span class="spoiler">')
+    .replace(/(?<!!)\[\/spoiler\]/gi, '</span>')
+    .replace(/(?<!!)\[quote(?:=([^\]]*))?\]/gi, (_match: string, author: string | undefined) => {
+      const name = (author ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '');
+      const attrs = name ? ` data-username="${escapeAttribute(name)}"` : '';
+      const title = name ? `<div class="title">${escapeHtml(name)}:</div>` : '';
+      return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote>\n\n`;
+    })
+    .replace(/(?<!!)\[\/quote\]/gi, '\n\n</blockquote></aside>\n\n')
+    .replace(/(?<!!)\[details(?:=([^\]\n]*))?\]/gi, (_match: string, title: string | undefined) => {
       const text = (title ?? '').trim().replace(/^["']|["']$/g, '') || '展开';
       return `\n\n<details><summary>${escapeHtml(text)}</summary>\n\n`;
     })
-    .replace(/\[\/details\]/gi, '\n\n</details>\n\n');
+    .replace(/(?<!!)\[\/details\]/gi, '\n\n</details>\n\n')
+    .replace(/(?<!!)^\s*\[center\]/i, '\n\n<div style="text-align:center">\n\n')
+    .replace(/(?<!!)\[\/center\]\s*$/i, '\n\n</div>\n\n')
+    .replace(/(?<!!)^\s*\[excerpt\]/i, '\n\n<div class="excerpt">\n\n')
+    .replace(/(?<!!)\[\/excerpt\]\s*$/i, '\n\n</div>\n\n')
+    .replace(/(?<!!)^\s*\[indent\]/i, '\n\n<blockquote class="indent">\n\n')
+    .replace(/(?<!!)\[\/indent\]\s*$/i, '\n\n</blockquote>\n\n')
+    .replace(/(?<!!)\[grid[^\]]*\]/gi, '\n\n<div class="bbcode-grid">\n\n')
+    .replace(/(?<!!)\[\/grid\]/gi, '\n\n</div>\n\n')
+    .replace(/(?<!!)\[wrap(?:=([^\]]*))?\]/gi, (_match: string, name: string | undefined) => {
+      const value = escapeAttribute((name ?? '').trim());
+      return `\n\n<div class="bbcode-wrap"${value ? ` data-wrap="${value}"` : ''}>\n\n`;
+    })
+    .replace(/(?<!!)\[\/wrap\]/gi, '\n\n</div>\n\n')
+    .replace(/(?<!!)\[b\]/gi, '<strong>')
+    .replace(/(?<!!)\[\/b\]/gi, '</strong>')
+    .replace(/(?<!!)\[i\]/gi, '<em>')
+    .replace(/(?<!!)\[\/i\]/gi, '</em>')
+    .replace(/(?<!!)\[u\]/gi, '<u>')
+    .replace(/(?<!!)\[\/u\]/gi, '</u>')
+    .replace(/(?<!!)\[s\]/gi, '<s>')
+    .replace(/(?<!!)\[\/s\]/gi, '</s>')
+    .replace(/(?<!!)\[small\]/gi, '<span style="font-size:x-small">')
+    .replace(/(?<!!)\[\/small\]/gi, '</span>')
+    .replace(/(?<!!)\[color=([^\]]+)\]/gi, (_match: string, value: string) => {
+      const color = value.trim();
+      return /^[#\w]+$/.test(color) ? `<span style="color:${escapeAttribute(color)}">` : '<span>';
+    })
+    .replace(/(?<!!)\[\/color\]/gi, '</span>')
+    .replace(/(?<!!)\[size=([^\]]+)\]/gi, (_match: string, value: string) => {
+      const size = value.trim();
+      return /^\d+$/.test(size) ? `<span style="font-size:${size}%">` : '<span>';
+    })
+    .replace(/(?<!!)\[\/size\]/gi, '</span>')
+    .replace(/(?<!!)\[date-range([^\]]*)\]/gi, (_match: string, attrs: string) => renderDateRange(attrs) ?? _match)
+    .replace(/(?<!!)\[date([=\s][^\]]*)\]/gi, (_match: string, attrs: string) => renderDateSpan(attrs) ?? _match)
+    .replace(/(?<!!)\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (_match: string, href: string, label: string) =>
+      `<a href="${escapeAttribute(href.trim())}" target="_blank" rel="noopener">${label}</a>`,
+    )
+    .replace(/(?<!!)\[url\]([\s\S]*?)\[\/url\]/gi, (_match: string, href: string) =>
+      `<a href="${escapeAttribute(href.trim())}" target="_blank" rel="noopener">${href.trim()}</a>`,
+    )
+    .replace(/(?<!!)\[email\]([\s\S]*?)\[\/email\]/gi, (_match: string, email: string) => {
+      const value = email.trim();
+      return `<a href="mailto:${escapeAttribute(value)}">${value}</a>`;
+    })
+    .replace(/(?<!!)\[img\]([\s\S]*?)\[\/img\]/gi, (_match: string, src: string) => {
+      return `<img src="${escapeAttribute(src.trim())}" alt="">`;
+    });
+}
+
+function parseTagAttributes(text: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  for (const match of text.matchAll(/([-\w]+)(?:=("[^"]*"|'[^']*'|[^\s\]]+))?/g)) {
+    attrs[match[1].toLowerCase()] = (match[2] ?? '').replace(/^["']|["']$/g, '');
+  }
+  return attrs;
+}
+
+function renderDateSpan(attrsText: string): string | undefined {
+  return buildDateSpan(parseTagAttributes(`date${attrsText}`));
+}
+
+function renderDateRange(attrsText: string): string | undefined {
+  const attrs = parseTagAttributes(attrsText);
+  const from = buildDateSpan(attrs, 'from');
+  const to = buildDateSpan(attrs, 'to');
+  return from && to ? `${from}→${to}` : undefined;
+}
+
+function buildDateSpan(attrs: Record<string, string>, range?: 'from' | 'to'): string | undefined {
+  const date = range === 'from' ? attrs.from : range === 'to' ? attrs.to : attrs.date;
+  if (!date) {
+    return undefined;
+  }
+  const iso = zonedDateToUtcIso(date, attrs.time, attrs.timezone);
+  if (!iso) {
+    return undefined;
+  }
+  const text = attrs.format ? formatZonedDate(iso, attrs.timezone, attrs.format) : iso;
+  const dataAttrs = [
+    `data-date="${escapeAttribute(date)}"`,
+    attrs.time ? `data-time="${escapeAttribute(attrs.time)}"` : '',
+    attrs.timezone ? `data-timezone="${escapeAttribute(attrs.timezone)}"` : '',
+    attrs.format ? `data-format="${escapeAttribute(attrs.format)}"` : '',
+    range ? `data-range="${range}"` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `<span class="discourse-local-date" ${dataAttrs}>${escapeHtml(text)}</span>`;
+}
+
+function zonedDateToUtcIso(date: string, time: string | undefined, timezone: string | undefined): string | undefined {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time ?? '00:00');
+  if (!dateMatch || !timeMatch) {
+    return undefined;
+  }
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const second = Number(timeMatch[3] ?? '0');
+  let ms: number;
+  try {
+    ms = timezone ? zonedTimeToUtc(year, month, day, hour, minute, second, timezone) : Date.UTC(year, month - 1, day, hour, minute, second);
+  } catch {
+    ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  }
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function zonedTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, second: number, timeZone: string): number {
+  const guess = Date.UTC(year, month - 1, day, hour, minute, second);
+  const offsetAt = (ms: number): number => {
+    const parts = zonedParts(ms, timeZone);
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - ms;
+  };
+  const first = guess - offsetAt(guess);
+  return guess - offsetAt(first);
+}
+
+function zonedParts(ms: number, timeZone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const values: Record<string, number> = {};
+  for (const part of formatter.formatToParts(new Date(ms))) {
+    if (part.type !== 'literal') {
+      values[part.type] = Number(part.value);
+    }
+  }
+  return {
+    year: values.year,
+    month: values.month,
+    day: values.day,
+    hour: values.hour ?? 0,
+    minute: values.minute ?? 0,
+    second: values.second ?? 0,
+  };
+}
+
+function formatZonedDate(iso: string, timezone: string | undefined, format: string): string {
+  const parts = zonedParts(Date.parse(iso), timezone || 'UTC');
+  const pad2 = (value: number): string => String(value).padStart(2, '0');
+  const values: Record<string, string> = {
+    YYYY: String(parts.year),
+    YY: String(parts.year).slice(-2),
+    MM: pad2(parts.month),
+    M: String(parts.month),
+    DD: pad2(parts.day),
+    D: String(parts.day),
+    HH: pad2(parts.hour),
+    H: String(parts.hour),
+    mm: pad2(parts.minute),
+    m: String(parts.minute),
+    ss: pad2(parts.second),
+    s: String(parts.second),
+  };
+  return format.replace(/YYYY|YY|MM|DD|HH|mm|ss|M|D|H|m|s/g, (token) => values[token] ?? token);
+}
+
+const POLL_MAX_OPTIONS = 50;
+
+const POLL_INSTRUCTION_ICONS: Record<string, string> = {
+  shuffle:
+    '<path d="M2 4.6h2.4c3.6 0 3.6 6.8 7.4 6.8H14M2 11.4h2.4c1.4 0 2.4-.8 3.2-2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11.8 2.8l2.2 1.8-2.2 1.8M11.8 9.6l2.2 1.8-2.2 1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',
+  list:
+    '<circle cx="2.9" cy="4" r="1" fill="currentColor"/><circle cx="2.9" cy="8" r="1" fill="currentColor"/><circle cx="2.9" cy="12" r="1" fill="currentColor"/><path d="M5.8 4h8M5.8 8h8M5.8 12h8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+  clock:
+    '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.6V8l2.4 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>',
+  check:
+    '<path d="M3 8.5l3.2 3L13 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  lock:
+    '<rect x="3.5" y="7" width="9" height="6.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+  shield:
+    '<path d="M8 1.8l5 1.7v3.6c0 3.1-2 5.4-5 6.9-3-1.5-5-3.8-5-6.9V3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>',
+  eye:
+    '<path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+};
+
+function pollInstruction(icon: string, text: string): string {
+  return `<li><svg class="bbcode-poll-ico" viewBox="0 0 16 16" aria-hidden="true">${POLL_INSTRUCTION_ICONS[icon]}</svg><span>${text}</span></li>`;
+}
+
+function multiplePollHelpText(min: number, max: number, optionCount: number): string | undefined {
+  if (max <= 0) {
+    return undefined;
+  }
+  if (min === max && min > 1) {
+    return `选择 <strong>${min} 个选项</strong>。`;
+  }
+  if (min > 1) {
+    return max < optionCount
+      ? `选择 <strong>${min} 到 ${max} 个选项</strong>。`
+      : `至少选择 <strong>${min} 个选项</strong>。`;
+  }
+  if (max <= optionCount) {
+    return `最多选择 <strong>${max} 个选项</strong>。`;
+  }
+  return undefined;
+}
+
+function pollCloseInstruction(close: string | undefined): string | undefined {
+  const target = parsePollClose(close);
+  const remaining = target ? target - Date.now() : 0;
+  if (!target || remaining <= 0) {
+    return undefined;
+  }
+  return `在 <strong>${formatTimeLeft(remaining)}</strong>后关闭。`;
+}
+
+function parsePollClose(close: string | undefined): number | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(
+    (close ?? '').trim(),
+  );
+  if (!match) {
+    return undefined;
+  }
+  return new Date(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4] ?? 0),
+    Number(match[5] ?? 0),
+    Number(match[6] ?? 0),
+  ).getTime();
+}
+
+function formatTimeLeft(ms: number): string {
+  const minutes = ms / 60000;
+  if (minutes < 0.75) {
+    return '几秒';
+  }
+  if (minutes < 1.5) {
+    return '1 分钟';
+  }
+  if (minutes < 45) {
+    return `${Math.round(minutes)} 分钟`;
+  }
+  const hours = minutes / 60;
+  if (hours < 1.5) {
+    return '1 小时';
+  }
+  if (hours < 22) {
+    return `${Math.round(hours)} 小时`;
+  }
+  const days = hours / 24;
+  if (days < 1.5) {
+    return '1 天';
+  }
+  if (days < 26) {
+    return `${Math.round(days)} 天`;
+  }
+  const months = days / 30.44;
+  if (months < 1.5) {
+    return '1 个月';
+  }
+  return months < 11 ? `${Math.round(months)} 个月` : '1 年';
+}
+
+function renderPollInstructions(
+  attrs: Record<string, string>,
+  type: string,
+  results: string,
+  optionCount: number,
+): string[] {
+  const items: string[] = [];
+  if ((attrs.dynamic ?? '').toLowerCase() === 'true') {
+    items.push(pollInstruction('shuffle', '可以添加或移除选项。'));
+  }
+  if (type === 'multiple') {
+    const minValue = parseInt(attrs.min ?? '', 10);
+    const maxValue = parseInt(attrs.max ?? '', 10);
+    const min = Number.isFinite(minValue) && minValue >= 0 ? minValue : 1;
+    const max = Number.isFinite(maxValue) && maxValue <= optionCount ? maxValue : optionCount;
+    const help = multiplePollHelpText(min, max, optionCount);
+    if (help) {
+      items.push(pollInstruction('list', help));
+    }
+  }
+  const close = pollCloseInstruction(attrs.close);
+  if (close) {
+    items.push(pollInstruction('clock', close));
+  }
+  if (results === 'on_vote') {
+    items.push(pollInstruction('check', '结果将在<strong>投票</strong>上显示。'));
+  } else if (results === 'on_close') {
+    items.push(pollInstruction('lock', '结果将在<strong>关闭</strong>后显示。'));
+  } else if (results === 'staff_only') {
+    items.push(pollInstruction('shield', '结果仅向<strong>管理人员</strong>成员显示。'));
+  }
+  if ((attrs.public ?? '').toLowerCase() === 'true' && results !== 'staff_only') {
+    items.push(pollInstruction('eye', '投票为<strong>公开</strong>。'));
+  }
+  return items;
+}
+
+function renderPoll(attrsText: string, body: string): string {
+  const attrs = parseTagAttributes(attrsText);
+  const type = (attrs.type ?? 'regular').toLowerCase();
+  const results = (attrs.results ?? 'always').toLowerCase();
+
+  let title = '';
+  const options: string[] = [];
+  for (const rawLine of body.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) {
+      continue;
+    }
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    if (heading && !title) {
+      title = heading[1].trim();
+      continue;
+    }
+    const option = /^[*+]\s+(.*)$/.exec(line);
+    if (option) {
+      options.push(option[1].trim());
+    } else if (!title) {
+      title = line;
+    }
+  }
+  if (type === 'number' && options.length === 0) {
+    const minValue = parseInt(attrs.min ?? '', 10);
+    const maxValue = parseInt(attrs.max ?? '', 10);
+    const stepValue = parseInt(attrs.step ?? '', 10);
+    const min = Number.isFinite(minValue) ? Math.max(minValue, 0) : 1;
+    const max = Number.isFinite(maxValue) ? maxValue : POLL_MAX_OPTIONS;
+    const step = Number.isFinite(stepValue) && stepValue > 0 ? stepValue : 1;
+    for (let value = min; value <= max && options.length < POLL_MAX_OPTIONS; value += step) {
+      options.push(String(value));
+    }
+  }
+
+  const parts = ['<div class="bbcode-poll">', '<div class="bbcode-poll-container">'];
+  if (title) {
+    parts.push(`<div class="bbcode-poll-title">${escapeHtml(title)}</div>`);
+  }
+  if (type === 'ranked_choice') {
+    parts.push('<ul class="bbcode-poll-options bbcode-poll-options-ranked">');
+    for (const option of options) {
+      parts.push(
+        '<li class="bbcode-poll-ranked-option">',
+        '<span class="bbcode-poll-rank-trigger">弃权<svg class="bbcode-poll-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>',
+        `<span class="bbcode-poll-option-text">${escapeHtml(option)}</span>`,
+        '</li>',
+      );
+    }
+    parts.push('</ul>');
+  } else {
+    const iconClass = type === 'multiple' ? 'bbcode-poll-square' : 'bbcode-poll-circle';
+    const numberClass = type === 'number' ? ' bbcode-poll-options-number' : '';
+    parts.push(`<ul class="bbcode-poll-options${numberClass}">`);
+    for (const option of options) {
+      parts.push(
+        `<li class="bbcode-poll-option"><span class="bbcode-poll-option-icon ${iconClass}"></span><span class="bbcode-poll-option-text">${escapeHtml(option)}</span></li>`,
+      );
+    }
+    parts.push('</ul>');
+  }
+  parts.push('</div>', '<div class="bbcode-poll-info">', '<div class="bbcode-poll-counts">');
+  parts.push(
+    '<span class="bbcode-poll-count-number">0</span>',
+    '<span class="bbcode-poll-count-label">投票人</span>',
+    '</div>',
+  );
+  const instructions = renderPollInstructions(attrs, type, results, options.length);
+  if (instructions.length) {
+    parts.push('<ul class="bbcode-poll-instructions">', ...instructions, '</ul>');
+  }
+  parts.push('</div>');
+  if (type === 'multiple' || type === 'ranked_choice') {
+    parts.push(
+      '<div class="bbcode-poll-buttons">',
+      '<button type="button" disabled><span class="bbcode-poll-btn-icon"></span>立即投票！</button>',
+      '</div>',
+    );
+  }
+  parts.push('</div>');
+  return `\n\n${parts.join('\n')}\n\n`;
+}
+
+const CAROUSEL_MAX_DOTS = 10;
+
+const CAROUSEL_CHEVRON_LEFT =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CAROUSEL_CHEVRON_RIGHT =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function renderImageCarousel(inner: string): string | undefined {
+  const images: string[] = [];
+  for (const line of inner.split('\n')) {
+    for (const match of line.matchAll(/!\[[^\]]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g)) {
+      images.push(match[0]);
+    }
+  }
+  if (images.length === 0) {
+    return undefined;
+  }
+
+  const single = images.length < 2;
+  const parts = [
+    `<div class="bbcode-carousel${single ? ' bbcode-carousel--single' : ''}">`,
+    '<div class="bbcode-carousel__track" tabindex="0">',
+    '',
+  ];
+  images.forEach((image, index) => {
+    const active = index === 0 ? ' is-active' : '';
+    parts.push(
+      `<div class="bbcode-carousel__slide${active}">`,
+      '',
+      image,
+      '',
+      '</div>',
+      '',
+    );
+  });
+  parts.push('</div>');
+  if (!single) {
+    parts.push(renderCarouselControls(images.length));
+  }
+  parts.push('</div>');
+  return `\n\n${parts.join('\n')}\n\n`;
+}
+
+function renderCarouselControls(count: number): string {
+  const prev = `<button type="button" class="bbcode-carousel__nav" data-dir="prev" aria-label="上一张幻灯片" title="上一张幻灯片">${CAROUSEL_CHEVRON_LEFT}</button>`;
+  const next = `<button type="button" class="bbcode-carousel__nav" data-dir="next" aria-label="下一张幻灯片" title="下一张幻灯片">${CAROUSEL_CHEVRON_RIGHT}</button>`;
+  let middle: string;
+  if (count <= CAROUSEL_MAX_DOTS) {
+    const dots = Array.from({ length: count }, (_value, index) => {
+      const active = index === 0 ? ' active' : '';
+      const current = index === 0 ? ' aria-current="true"' : '';
+      return `<button type="button" class="bbcode-carousel__dot${active}" data-index="${index}" aria-label="转到幻灯片 ${index + 1}"${current}></button>`;
+    }).join('');
+    middle = `<div class="bbcode-carousel__dots">${dots}</div>`;
+  } else {
+    middle = `<span class="bbcode-carousel__counter">1 / ${count}</span>`;
+  }
+  return `<div class="bbcode-carousel__controls">${prev}${middle}${next}</div>`;
 }
 
 function escapeHtml(value: string): string {
@@ -153,6 +661,8 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+
 
 function escapeAttribute(value: string): string {
   return escapeHtml(value).replace(/'/g, '&#39;');

@@ -136,6 +136,16 @@ body.vscode-high-contrast-light {
   margin-bottom: 0;
 }
 
+.cooked .quote > .title {
+  margin: 0 0 0.35em;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.cooked .excerpt {
+  margin: 0 0 1em;
+}
+
 .cooked code {
   font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo,
     monospace;
@@ -236,6 +246,346 @@ body.vscode-high-contrast-light {
 .cooked summary {
   cursor: pointer;
   font-weight: 600;
+}
+
+.cooked .bbcode-grid {
+  columns: 2;
+  column-gap: 4px;
+  margin: 0 0 1em;
+}
+
+.cooked .bbcode-grid p {
+  display: contents;
+}
+
+.cooked .bbcode-grid br {
+  display: none;
+}
+
+.cooked .bbcode-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 4px;
+  border-radius: 2px;
+  break-inside: avoid;
+}
+
+.cooked .bbcode-carousel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  margin: 0 0 1em;
+}
+
+.cooked .bbcode-carousel__track {
+  display: flex;
+  width: 100%;
+  height: 400px;
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+.cooked .bbcode-carousel__track::-webkit-scrollbar {
+  display: none;
+}
+
+.cooked .bbcode-carousel__slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.cooked .bbcode-carousel__slide p {
+  display: contents;
+}
+
+.cooked .bbcode-carousel__slide img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.cooked .bbcode-carousel__slide br {
+  display: none;
+}
+
+.cooked .bbcode-carousel__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.5em 0;
+}
+
+.cooked .bbcode-carousel__nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.cooked .bbcode-carousel__nav:hover {
+  color: var(--fg);
+}
+
+.cooked .bbcode-carousel__nav svg {
+  width: 1em;
+  height: 1em;
+}
+
+.cooked .bbcode-carousel__dots {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--code-bg);
+  border-radius: 1rem;
+}
+
+.cooked .bbcode-carousel__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: rgba(128, 128, 128, 0.45);
+  cursor: pointer;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.cooked .bbcode-carousel__dot.active {
+  width: 1.4rem;
+  background: var(--muted);
+}
+
+.cooked .bbcode-carousel__counter {
+  padding: 0.5rem 0.75rem;
+  background: var(--code-bg);
+  border-radius: 1rem;
+  color: var(--muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cooked .bbcode-wrap {
+  margin: 0 0 1em;
+}
+
+.cooked .bbcode-poll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10em;
+  grid-template-areas: "poll info" "buttons buttons";
+  margin: 0 0 1em;
+  border: 1px solid var(--border);
+}
+
+.cooked .bbcode-poll-container {
+  grid-area: poll;
+  align-self: center;
+  min-width: 0;
+  padding: 1em;
+}
+
+.cooked .bbcode-poll-title {
+  margin-bottom: 0.5em;
+  padding-bottom: 0.5em;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.cooked .bbcode-poll-options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 1.15em;
+}
+
+.cooked .bbcode-poll-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  padding: 0.5em 0;
+  cursor: default;
+  word-break: break-word;
+}
+
+.cooked .bbcode-poll-option-icon {
+  flex: 0 0 auto;
+  width: 0.85em;
+  height: 0.85em;
+  margin-top: 0.3em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.cooked .bbcode-poll-option-icon.bbcode-poll-square {
+  border-radius: 2px;
+}
+
+.cooked .bbcode-poll-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cooked .bbcode-poll-options-number .bbcode-poll-option {
+  display: inline-flex;
+  width: 3.25em;
+  margin-right: 0.25em;
+}
+
+.cooked .bbcode-poll-options-ranked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.5em;
+  font-size: 1em;
+}
+
+.cooked .bbcode-poll-ranked-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em;
+}
+
+.cooked .bbcode-poll-rank-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.45em 0.65em;
+  color: var(--fg);
+}
+
+.cooked .bbcode-poll-chevron {
+  width: 0.7em;
+  height: 0.7em;
+  color: var(--muted);
+}
+
+.cooked .bbcode-poll-info {
+  grid-area: info;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0 1em;
+  padding: 0.5em;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.cooked .bbcode-poll-counts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25em;
+  width: 100%;
+}
+
+.cooked .bbcode-poll-count-number {
+  font-size: 2.3em;
+  line-height: 1;
+}
+
+.cooked .bbcode-poll-count-label {
+  font-size: 1.3em;
+}
+
+.cooked .bbcode-poll-instructions {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 1.25em 0 0;
+  padding: 1.25em 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  line-height: 1.25;
+}
+
+.cooked .bbcode-poll-instructions li {
+  display: flex;
+  gap: 0.5em;
+  margin: 0 0 0.8em;
+  text-align: left;
+}
+
+.cooked .bbcode-poll-instructions li:last-child {
+  margin-bottom: 0;
+}
+
+.cooked .bbcode-poll-instructions li:only-child {
+  display: inline;
+  text-align: center;
+}
+
+.cooked .bbcode-poll-ico {
+  flex: 0 0 auto;
+  width: 0.9em;
+  height: 0.9em;
+  margin-top: 0.15em;
+}
+
+.cooked .bbcode-poll-instructions li:not(:only-child) .bbcode-poll-ico {
+  width: 15%;
+}
+
+.cooked .bbcode-poll-instructions li:not(:only-child) span {
+  width: 85%;
+}
+
+.cooked .bbcode-poll-instructions li:only-child .bbcode-poll-ico {
+  margin: 0 0.3em 0 0;
+  vertical-align: -0.12em;
+}
+
+.cooked .bbcode-poll-buttons {
+  grid-area: buttons;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  padding: 0.8em 1em;
+  border-top: 1px solid var(--border);
+}
+
+.cooked .bbcode-poll-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.45em 0.8em;
+  font: inherit;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  cursor: default;
+}
+
+.cooked .bbcode-poll-btn-icon {
+  width: 0.85em;
+  height: 0.85em;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
 }
 
 .cooked .footnotes {

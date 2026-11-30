@@ -1,0 +1,19 @@
+{
+  "inline": "[b]B1[/b] [i]I1[/i] [u]U1[/u] [s]S1[/s] [code]C1[/code] [url=https://example.com]L1[/url] [url]https://example.com[/url] [email]e@x.com[/email] [img]https://shuiyuan.sjtu.edu.cn/images/favicon.ico[/img]",
+  "quote": "[quote]Q1[/quote]\n\n[quote=某某]Q2[/quote]",
+  "spoiler": "[spoiler]SP1[/spoiler]",
+  "details": "[details=标题]\nD1\n[/details]",
+  "excerpt": "[excerpt]\nEX1\n[/excerpt]",
+  "wrap": "[wrap=test]\nW1\n[/wrap]",
+  "grid": "[grid]\n![图](https://shuiyuan.sjtu.edu.cn/images/favicon.ico)\n[/grid]",
+  "poll": "[poll name=t type=regular results=always chartType=bar]\n# Q1\n* A\n* B\n[/poll]",
+  "date": "[date=2026-01-01 timezone=\"Asia/Shanghai\"]",
+  "center": "[center]CEN1[/center]",
+  "color": "[color=red]COL1[/color]",
+  "size": "[size=5]SIZ1[/size]",
+  "small": "[small]SM1[/small]",
+  "indent": "[indent]IND1[/indent]",
+  "unsupported-formatting": "[sub]SUB1[/sub] [sup]SUP1[/sup] [del]DEL1[/del] [ins]INS1[/ins] [mark]MARK1[/mark] [hr]",
+  "unsupported-align": "[left]LF1[/left] [right]RT1[/right] [justify]JS1[/justify] [floatl]FL1[/floatl] [floatr]FR1[/floatr]",
+  "unsupported-math": "[math]x^2[/math]"
+}
