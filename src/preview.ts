@@ -14,12 +14,15 @@ export class PreviewManager implements vscode.Disposable {
   private nonce = '';
   private ready = false;
   private currentUri?: string;
+  private currentDocument?: vscode.TextDocument;
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private emojiMap = new Map<string, string>();
   private emojiSite?: string;
+  private emojiRetryAt = 0;
   private renderVersion = 0;
   private roots: vscode.Uri[] = [];
   private rootsKey = '';
+  private builtSite?: string;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -31,6 +34,16 @@ export class PreviewManager implements vscode.Disposable {
   resetEmojiCache(): void {
     this.emojiMap = new Map();
     this.emojiSite = undefined;
+    this.emojiRetryAt = 0;
+  }
+
+  async onAuthChanged(): Promise<void> {
+    this.resetEmojiCache();
+    const document = this.currentDocument;
+    if (!this.panel || !document) {
+      return;
+    }
+    await this.refresh(document, this.builtSite !== getSiteUrl());
   }
 
   async show(arg?: unknown): Promise<void> {
@@ -139,6 +152,7 @@ export class PreviewManager implements vscode.Disposable {
     this.renderVersion += 1;
     this.panel = undefined;
     this.currentUri = undefined;
+    this.currentDocument = undefined;
     this.ready = false;
   }
 
@@ -163,6 +177,7 @@ export class PreviewManager implements vscode.Disposable {
     }
     const version = ++this.renderVersion;
     this.currentUri = document.uri.toString();
+    this.currentDocument = document;
     this.panel.title = `水源预览：${path.basename(document.fileName)}`;
     const rootsChanged = this.updateImageRoots(document);
 
@@ -175,14 +190,15 @@ export class PreviewManager implements vscode.Disposable {
       errorText = error instanceof Error ? error.message : String(error);
     }
 
-    if (this.auth.isLoggedIn && this.emojiSite !== siteUrl) {
+    if (this.auth.isLoggedIn && this.emojiSite !== siteUrl && Date.now() >= this.emojiRetryAt) {
       try {
         this.emojiMap = await this.api.getEmojis();
+        this.emojiSite = siteUrl;
       } catch (error) {
         this.log(`emoji 加载失败：${error instanceof Error ? error.message : String(error)}`);
         this.emojiMap = new Map();
+        this.emojiRetryAt = Date.now() + 60_000;
       }
-      this.emojiSite = siteUrl;
       if (version !== this.renderVersion || !this.panel) {
         return;
       }
@@ -283,6 +299,7 @@ export class PreviewManager implements vscode.Disposable {
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'preview.css'));
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'preview.js'));
     const siteUrl = getSiteUrl();
+    this.builtSite = siteUrl;
     let origin = 'https://shuiyuan.sjtu.edu.cn';
     try {
       origin = new URL(siteUrl).origin;

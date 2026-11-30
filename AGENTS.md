@@ -36,12 +36,13 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 
 - `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` 上下文键
 - `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
-- `src/api.ts`：Discourse API 封装、分类/emoji 缓存、错误归一化
+- `src/api.ts`：Discourse API 封装、分类/emoji 缓存（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）、错误归一化
 - `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口
 - `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建帖子、按 topic_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
+- `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
@@ -75,7 +76,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 
 - 仅支持主题首帖，不支持回帖。
 - 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]` 子集。
-- BBCode 自动补全、emoji 短码补全计划在后续版本实现，当前版本不实现。
+- BBCode 自动补全计划在后续版本实现；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
 
 ## 仓库与提交

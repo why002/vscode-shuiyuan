@@ -6,6 +6,7 @@
 
 - **`.shuiyuan` 专用格式**：注册自定义语言，frontmatter 使用 YAML 语法、正文使用 Markdown 语法高亮；插件只处理 `.shuiyuan` 文件，`.md` 的编辑、预览和快捷键行为完全不受影响。
 - **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[spoiler]`、`[details]`、`[quote]`、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
+- **emoji 补全**：在 `.shuiyuan` 中输入 `:` 触发短码补全（含 `:smile:` 等旧短码别名），选中后插入 `:短码:`；候选项详情中显示对应表情图片，需登录后使用。
 - **浏览器授权登录**：使用 Discourse 设备码授权流程，无需手动复制 API Key，登录信息保存在 VS Code SecretStorage。
 - **发布设置窗口**：发布/更新时弹出一个窗口，集中填写标题、分类、标签；标题默认用 frontmatter `title`、正文一级标题或文件名预填，确认后发布。
 - **新建主题**：只需输入文件名即可创建 `.shuiyuan` 草稿，标题、分类、标签留到发布时再填。
@@ -59,12 +60,12 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 ## 预览说明
 
 - 预览 HTML 由本地 markdown-it 渲染（Discourse 同源引擎），样式为水源 `.cooked` 风格的本地近似，正文内容与网页基本一致。
-- emoji 图片需要登录后从站点 `/emojis.json` 拉取；未登录时 `:短码:` 保持原文。
+- emoji 图片需要登录后从站点 `/emojis.json` 拉取，预览会把 `:短码:` 替换为站点图片；内置 Discourse 别名表，`:smile:`、`:thumbsup:` 等旧短码同样生效。未登录时保持原文，登录/退出后已打开的预览会自动刷新。
 - `upload://` 图片会自动解析为水源短链地址；本地副本被清理后，预览直接使用站点短链。
 - 草稿阶段的本地图片（如 `image/示例.png`）会直接预览本地文件。
 - 发布成功后会清理当前帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站）；正文已改写为 `upload://` 的本地副本也在清理范围内。
 - 暂不支持：onebox 卡片、hashtag、KaTeX 数学公式、代码语法高亮（highlight.js）。
-- BBCode 目前支持 `[quote]`、`[spoiler]`、`[details]` 子集；**BBCode 自动补全、emoji 短码补全计划在后续版本提供**。
+- BBCode 目前支持 `[quote]`、`[spoiler]`、`[details]` 子集；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片）。**BBCode 自动补全计划在后续版本提供**。
 
 ## 已知限制
 

@@ -1,3 +1,9 @@
+import emojiAliasData from './emoji-aliases.json';
+
+// Discourse 的 /emojis.json 只返回规范名，旧短码（如 :smile:、:thumbsup:）不在其中；
+// 别名表来自 MIT 许可的 discourse-emojis 数据（dist/aliases.json）。
+const EMOJI_ALIASES = emojiAliasData as Record<string, string[]>;
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -165,16 +171,47 @@ export class DiscourseApi {
   }
 
   private async fetchEmojis(): Promise<Map<string, string>> {
-    const data = await this.request<Record<string, Array<{ name?: string; url?: string }>>>('/emojis.json');
+    const data = await this.request<Record<string, unknown>>('/emojis.json');
     const map = new Map<string, string>();
-    for (const group of Object.values(data ?? {})) {
-      if (!Array.isArray(group)) {
-        continue;
+    const add = (name: unknown, url: unknown): void => {
+      if (typeof name !== 'string' || typeof url !== 'string') {
+        return;
       }
-      for (const emoji of group) {
-        if (emoji?.name && emoji?.url) {
-          map.set(String(emoji.name), String(emoji.url));
+      const key = name.replace(/^:+|:+$/g, '');
+      if (key && url && !map.has(key)) {
+        map.set(key, url);
+      }
+    };
+    for (const group of Object.values(data ?? {})) {
+      if (Array.isArray(group)) {
+        for (const emoji of group) {
+          const record = emoji as { name?: unknown; url?: unknown } | undefined;
+          add(record?.name, record?.url);
         }
+      } else if (group && typeof group === 'object') {
+        for (const [name, url] of Object.entries(group as Record<string, unknown>)) {
+          add(name, url);
+        }
+      }
+    }
+    // 同名别名可能互相指向，多轮解析直到稳定（最多 3 轮）
+    for (let round = 0; round < 3; round += 1) {
+      let added = false;
+      for (const [name, aliases] of Object.entries(EMOJI_ALIASES)) {
+        const url = map.get(name);
+        if (!url || !Array.isArray(aliases)) {
+          continue;
+        }
+        for (const alias of aliases) {
+          if (typeof alias !== 'string' || !alias || map.has(alias)) {
+            continue;
+          }
+          map.set(alias, url);
+          added = true;
+        }
+      }
+      if (!added) {
+        break;
       }
     }
     return map;

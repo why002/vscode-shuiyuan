@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { DiscourseApi } from './api';
 import { AuthService, ensureLoggedIn } from './auth';
 import { getSiteUrl } from './config';
+import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { createNewTopicFile, isPostFile, resolveDocument } from './postFile';
@@ -31,8 +32,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBar,
     auth.onDidChange((state) => {
       statusBar.update(state);
-      preview.resetEmojiCache();
+      void preview.onAuthChanged();
     }),
+    registerEmojiCompletion(api, auth, log),
   );
 
   context.subscriptions.push(
