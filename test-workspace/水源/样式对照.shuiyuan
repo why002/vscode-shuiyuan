@@ -180,6 +180,41 @@ console.log(block);
 * 选项 B
 [/poll]
 
+## Graphviz 图表
+
+[graphviz]
+digraph G {
+  a -> b;
+  b -> c;
+  a -> c;
+}
+[/graphviz]
+
+## AI 标记
+
+``` ai
+// AI 生成内容
+```
+
+```wasm ai
+(module
+  (func (export "add") (param i32 i32) (result i32)
+    local.get 0
+    local.get 1
+    i32.add))
+```
+
+> [!AI]
+> AI 生成内容
+
+[quote ai]
+AI 生成内容
+[/quote]
+
+[details="AI 生成内容" ai]
+AI 生成内容
+[/details]
+
 ## BBCode 不支持（应原样显示）
 
 [sub]SUB[/sub] [sup]SUP[/sup] [del]DEL[/del] [ins]INS[/ins] [mark]MARK[/mark] [hr] [math]x^2[/math]

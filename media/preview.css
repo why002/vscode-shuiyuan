@@ -384,6 +384,72 @@ body.vscode-high-contrast-light {
   cursor: pointer;
 }
 
+.cooked .ai-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #646464;
+  color: #ffffff;
+  font-size: 0.8706em;
+  line-height: 1.2;
+}
+
+.cooked .ai-badge::before {
+  content: "AI";
+}
+
+.cooked blockquote > .ai-badge {
+  float: inline-end;
+  margin-left: 10px;
+}
+
+.cooked pre[data-code-ai] {
+  position: relative;
+}
+
+.cooked pre[data-code-ai] > .ai-badge {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+}
+
+.cooked details.ai-quote > summary .ai-badge {
+  float: inline-end;
+}
+
+.cooked .graphviz-wrapper {
+  margin: 1em 0;
+  background: var(--details-bg);
+}
+
+.cooked .graphviz-diagram {
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  padding: 16px;
+  overflow: auto;
+}
+
+.cooked .graphviz-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.cooked .graphviz-source {
+  margin: 0;
+}
+
+.cooked .graphviz-error {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cooked .graphviz-error-text {
+  margin: 8px 0 0;
+  color: #d9534f;
+}
+
 .cooked .discourse-local-date svg {
   width: 1em;
   height: 1em;

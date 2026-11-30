@@ -60,22 +60,54 @@ const GRID_USAGE = [
   '可选参数 `mode`：`mode=grid`（默认，网格）/ `mode=carousel`（轮播：单张显示，左右箭头与圆点切换，超过 10 张显示「1 / N」计数）。',
 ].join('\n');
 
+const GRAPHVIZ_USAGE = [
+  '**Graphviz 图表**：用 `[graphviz][/graphviz]` 包裹 Graphviz DOT 语言，站点渲染为图片（水源已支持），预览使用同一引擎本地渲染：',
+  '',
+  '````',
+  '[graphviz]',
+  'digraph G {',
+  '  a -> b;',
+  '  b -> c;',
+  '  a -> c;',
+  '}',
+  '[/graphviz]',
+  '````',
+  '',
+  '语法参考 [Graphviz 文档](https://graphviz.org/)。渲染失败时预览会显示错误信息与原始代码。',
+].join('\n');
+
 const OPEN_TAGS: BbcodeTag[] = [
   {
     tag: 'quote',
     label: '[quote]',
     snippet: '[quote]\n$0\n[/quote]',
     detail: '引用',
-    documentation: '**引用**：`[quote]内容[/quote]`；可写 `[quote=来源]` 显示引用出处。',
+    documentation: '**引用**：`[quote]内容[/quote]`；可写 `[quote=来源]` 显示引用出处，或写 `[quote ai]` 标记为 AI 生成内容（右上角显示 AI 徽标）。',
     sortText: '00',
+  },
+  {
+    tag: 'quote',
+    label: '[quote ai]',
+    snippet: '[quote ai]\n$0\n[/quote]',
+    detail: '引用（AI 标记）',
+    documentation: '**AI 引用**：`[quote ai]内容[/quote]`，引用块右上角显示 AI 徽标，表示内容部分或全部由 AI 生成。',
+    sortText: '00a',
   },
   {
     tag: 'details',
     label: '[details=标题]',
     snippet: '[details=${1:标题}]\n$0\n[/details]',
     detail: '可折叠详情',
-    documentation: '**可折叠详情**：`[details=标题]内容[/details]`，省略标题时显示“展开”。',
+    documentation: '**可折叠详情**：`[details=标题]内容[/details]`，省略标题时显示“展开”；可写 `[details=标题 ai]` 标记为 AI 生成内容。',
     sortText: '01',
+  },
+  {
+    tag: 'details',
+    label: '[details=标题 ai]',
+    snippet: '[details=${1:AI 生成内容} ai]\n$0\n[/details]',
+    detail: '可折叠详情（AI 标记）',
+    documentation: '**AI 折叠详情**：`[details=标题 ai]内容[/details]`，标题行右侧显示 AI 徽标，表示内容部分或全部由 AI 生成。',
+    sortText: '01a',
   },
   {
     tag: 'spoiler',
@@ -124,6 +156,14 @@ const OPEN_TAGS: BbcodeTag[] = [
     detail: '图片轮播',
     documentation: `${GRID_USAGE}\n\n当前为 \`mode=carousel\`：图片以轮播方式展示（单张显示，箭头与圆点切换）。`,
     sortText: '07',
+  },
+  {
+    tag: 'graphviz',
+    label: '[graphviz]',
+    snippet: '[graphviz]\ndigraph G {\n  a -> b;\n  b -> c;\n  a -> c;\n}\n$0\n[/graphviz]',
+    detail: 'Graphviz 图表',
+    documentation: GRAPHVIZ_USAGE,
+    sortText: '07a',
   },
   {
     tag: 'poll',
@@ -281,6 +321,7 @@ const CLOSING_TAGS = [
   'excerpt',
   'indent',
   'grid',
+  'graphviz',
   'poll',
   'wrap',
   'b',

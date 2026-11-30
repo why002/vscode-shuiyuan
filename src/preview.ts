@@ -6,6 +6,7 @@ import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
 import { ImageUploadCache, classifyRenderedSource } from './localImages';
+import { renderGraphvizBlocks } from './graphviz';
 import { collectImageSources, renderPostMarkdown } from './markdown';
 import { isPostFile, resolveDocument } from './postFile';
 
@@ -210,6 +211,7 @@ export class PreviewManager implements vscode.Disposable {
     } else {
       const resolveImage = await this.buildImageResolver(document, bodyText, siteUrl);
       html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage });
+      html = await renderGraphvizBlocks(html, this.context.extensionUri.fsPath);
     }
 
     if (version !== this.renderVersion || !this.panel) {

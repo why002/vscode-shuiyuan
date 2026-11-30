@@ -46,8 +46,9 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
+- `src/graphviz.ts` + `media/graphviz/`：`[graphviz]` 图表的本地渲染，按需加载 viz.js 2.1.2（Graphviz 2.40.1 引擎，MIT/EPL，见 `media/graphviz/LICENSE`）在扩展宿主中把 DOT 渲染为 SVG
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
-- `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
+- `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`graphviz`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
 - `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
@@ -95,8 +96,9 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 ## 已知限制与 Roadmap
 
 - 回帖已支持（主题级回复）：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`；暂不支持指定回复某一楼层。
-- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
-- BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
+- 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、KaTeX、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。`[graphviz]` 用随扩展附带的 viz.js（Graphviz 2.40.1）在扩展宿主渲染为 SVG，仅在正文出现图表时加载引擎，渲染失败显示错误与源码；站点 Graphviz 与本地版本不同，输出可能有细微差异。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
+- BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致；`[quote ai]`/`[details=标题 ai]` 提供 AI 标记片段）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
+- 支持 Discourse「AI 生成内容」标记：代码围栏 ` ``` ai ` / ` ```wasm ai `、`> [!AI]`、`[quote ai]`、`[details=标题 ai]`，预览与站点一致显示「AI」徽标（`span.ai-badge`，伪元素生成文字；代码块右上角绝对定位、引用块右侧浮动、折叠详情标题行右侧）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
 
 ## 仓库与提交

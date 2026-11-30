@@ -9,6 +9,8 @@ export interface RenderContext {
 
 const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[^>]*>/gi;
 
+const AI_BADGE = '<span class="ai-badge" title="此内容部分或全部由 AI 生成"></span>';
+
 export function renderPostMarkdown(markdown: string, context: RenderContext): string {
   const md = createMarkdown(context.emojiMap);
   const defaultImageRule =
@@ -26,6 +28,7 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
 
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
   let html = md.render(transformBbcode(normalized));
+  html = transformAiMarkers(html);
   html = html.replace(SITE_STRIPPED_HTML_TAGS, '');
   html = addFootnoteTitles(html);
   html = html.replace(
@@ -33,6 +36,18 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
     `${context.siteUrl}/uploads/short-url/$1`,
   );
   return html;
+}
+
+function transformAiMarkers(html: string): string {
+  return html
+    .replace(
+      /<blockquote>\n<p>\[!AI\]<br>\n/g,
+      `<blockquote data-ai-generated="true">${AI_BADGE}<p>`,
+    )
+    .replace(
+      /<blockquote>\n<p>\[!AI\]<\/p>\n/g,
+      `<blockquote data-ai-generated="true">${AI_BADGE}`,
+    );
 }
 
 function addFootnoteTitles(html: string): string {
@@ -86,9 +101,23 @@ function createMarkdown(emojiMap: Map<string, string>): MarkdownIt {
     typographer: false,
   });
   md.use(footnote);
+  md.renderer.rules.fence = (tokens, idx) => renderFence(tokens[idx]);
   mentionRule(md);
   emojiRule(md, emojiMap);
   return md;
+}
+
+function renderFence(token: { info: string; content: string }): string {
+  const parts = token.info.trim().split(/\s+/).filter(Boolean);
+  let ai = false;
+  if (parts.length > 0 && parts[parts.length - 1].toLowerCase() === 'ai') {
+    ai = true;
+    parts.pop();
+  }
+  const lang = parts[0] ?? '';
+  const codeClass = lang ? ` class="language-${escapeAttribute(lang)}"` : '';
+  const badge = ai ? AI_BADGE : '';
+  return `<pre${ai ? ' data-code-ai="true"' : ''}>${badge}<code${codeClass}>${escapeHtml(token.content)}</code></pre>\n`;
 }
 
 function mentionRule(md: MarkdownIt): void {
@@ -175,7 +204,15 @@ function transformBbcodeText(text: string): string {
     const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
     return `\u0000SYC${index}\u0000`;
   });
-  const transformed = withoutCode
+  const graphvizBlocks: string[] = [];
+  const withoutGraphviz = withoutCode.replace(
+    /(?<!!)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
+    (_match: string, content: string) => {
+      const index = graphvizBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
+      return `\u0000GVZ${index}\u0000`;
+    },
+  );
+  const transformed = withoutGraphviz
     .replace(/(?<!!)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi, (_match: string, attrs: string, body: string) =>
       renderPoll(attrs, body),
     )
@@ -189,9 +226,17 @@ function transformBbcodeText(text: string): string {
     .map(transformBbcodeLine)
     .join('\n');
   // 代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写；站点把 [code] 一律渲染为代码块
-  return transformed.replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) =>
-    toCodeFence(codeBlocks[Number(index)]),
-  );
+  return transformed
+    .replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) =>
+      toCodeFence(codeBlocks[Number(index)]),
+    )
+    .replace(/\u0000GVZ(\d+)\u0000/g, (_match: string, index: string) =>
+      toGraphvizPlaceholder(graphvizBlocks[Number(index)]),
+    );
+}
+
+function toGraphvizPlaceholder(source: string): string {
+  return `\n\n<div class="graphviz-wrapper"><div class="graphviz-diagram"><pre class="graphviz-source">${escapeHtml(source)}</pre></div></div>\n\n`;
 }
 
 function toCodeFence(content: string): string {
@@ -207,18 +252,33 @@ function transformBbcodeLine(line: string): string {
   return line
     .replace(/(?<!!)\[spoiler\]/gi, '\n\n<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">\n\n')
     .replace(/(?<!!)\[\/spoiler\]/gi, '\n\n</div>\n\n')
-    .replace(/(?<!!)\[quote(?:=([^\]]*))?\]/gi, (_match: string, author: string | undefined) => {
-      const name = (author ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '');
+    .replace(/(?<!!)\[quote([^\]]*)\]/gi, (_match: string, attrsText: string | undefined) => {
+      const raw = (attrsText ?? '').trim();
+      let name = '';
+      let ai = false;
+      if (raw.startsWith('=')) {
+        name = raw.slice(1).split(',')[0].trim().replace(/^["']|["']$/g, '');
+      } else {
+        ai = raw.split(/\s+/).some((part) => part.toLowerCase() === 'ai');
+      }
       const attrs = name ? ` data-username="${escapeAttribute(name)}"` : '';
       const initial = Array.from(name)[0] ?? '';
       const title = name
         ? `<div class="title"><span class="quote-avatar" data-initial="${escapeAttribute(initial.toUpperCase())}"></span>${escapeHtml(name)}:</div>`
         : '';
-      return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote>\n\n`;
+      const aiAttr = ai ? ' data-ai-generated="true"' : '';
+      const badge = ai ? AI_BADGE : '';
+      return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote${aiAttr}>${badge}\n\n`;
     })
     .replace(/(?<!!)\[\/quote\]/gi, '\n\n</blockquote></aside>\n\n')
-    .replace(/(?<!!)\[details(?:=([^\]\n]*))?\]/gi, (_match: string, title: string | undefined) => {
-      const text = (title ?? '').trim().replace(/^["']|["']$/g, '') || '展开';
+    .replace(/(?<!!)\[details([^\]\n]*)\]/gi, (_match: string, attrsText: string | undefined) => {
+      const raw = (attrsText ?? '').trim();
+      const ai = /\sai$/i.test(raw);
+      const titleRaw = ai ? raw.replace(/\sai$/i, '').trim() : raw;
+      const text = titleRaw.replace(/^=/, '').trim().replace(/^["']|["']$/g, '') || '展开';
+      if (ai) {
+        return `\n\n<details class="ai-quote"><summary><span>${escapeHtml(text)}</span>${AI_BADGE}</summary>\n\n`;
+      }
       return `\n\n<details><summary>${escapeHtml(text)}</summary>\n\n`;
     })
     .replace(/(?<!!)\[\/details\]/gi, '\n\n</details>\n\n')

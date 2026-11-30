@@ -5,7 +5,7 @@
 ## 功能
 
 - **`.shuiyuan` 专用格式**：注册自定义语言，frontmatter 使用 YAML 语法、正文使用 Markdown 语法高亮；插件只处理 `.shuiyuan` 文件，`.md` 的编辑、预览和快捷键行为完全不受影响。
-- **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示）、`[wrap]`、`[date]`/`[date-range]`、行内 `[b][i][u][s][small][color][size][code][url][email][img]`、HTML 行内标签（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small` 等，样式对齐 Discourse 官方规则）、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
+- **水源同款预览**：侧边 Webview 实时渲染，跟水源网页的 Markdown 效果一致（水源使用 markdown-it 渲染，本插件内置同一渲染引擎与水源 `.cooked` 风格样式）；支持 `@提及`、`:emoji:`、`[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`（静态展示）、`[wrap]`、`[date]`/`[date-range]`、`[graphviz]`、行内 `[b][i][u][s][small][color][size][code][url][email][img]`、HTML 行内标签（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small` 等，样式对齐 Discourse 官方规则）、脚注、表格、`upload://` 图片短链，明暗主题跟随 VS Code。
 - **emoji 补全**：在 `.shuiyuan` 中输入 `:` 触发短码补全（含 `:smile:` 等旧短码别名），选中后插入 `:短码:`；候选项详情中显示对应表情图片，需登录后使用。
 - **BBCode 补全**：输入 `[` 触发块级（`[quote]`、`[details=标题]`、`[spoiler]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap=名字]`、`[date=日期]`、`[date-range=范围]`）与行内（`[b]`、`[i]`、`[u]`、`[s]`、`[small]`、`[color=颜色]`、`[size=字号]`、`[code]`、`[url=链接]`、`[email]`、`[img]`）标签，输入 `[/` 列出闭合标签；`[poll]`、`[grid]` 支持参数补全（`type=`、`results=`、`chartType=`、`mode=` 等），候选项详情面板显示用法说明；插入开标签时自动补上闭合标签，光标停在中间。
 - **HTML 补全**：输入 `<` 触发 HTML 行内标签补全（`mark`、`del`、`ins`、`kbd`、`sup`、`sub`、`big`、`small`、`abbr`、`b`、`strong`、`i`、`em`、`s`、`strike`、`code`），插入开标签时自动带上闭合标签、光标停在中间；输入 `</` 列出闭合标签。frontmatter、代码块与行内代码内不触发。
@@ -82,7 +82,9 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12   # 发布回复后自动写入
 - 草稿阶段的本地图片（如 `image/示例.png`）会直接预览本地文件。
 - 发布成功后会清理当前帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站）；正文已改写为 `upload://` 的本地副本也在清理范围内。
 - 暂不支持：onebox 卡片、hashtag、KaTeX 数学公式、代码语法高亮（highlight.js）。
-- BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b]`/`[i]`/`[u]`/`[s]`/`[small]`/`[color]`/`[size]`/`[code]`/`[url]`/`[email]`/`[img]`，输入 `[` 可自动补全（含闭合标签）；`[poll]` 在预览中按站点发布后的样式静态展示（选项、投票人数与说明，不可投票），`[grid mode=carousel]` 预览为可切换的轮播（箭头、圆点或计数），`[date]` 预览显示为按 `timezone` 本地化的日期（如 `2026年1月1日`）或 `format` 格式，悬停显示带星期与时区的完整时间。emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片）；HTML 行内标签补全已支持（输入 `<` 触发，开标签自动带闭合标签），`mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签按 Discourse 官方 `.cooked` 样式渲染。
+- BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b]`/`[i]`/`[u]`/`[s]`/`[small]`/`[color]`/`[size]`/`[code]`/`[url]`/`[email]`/`[img]`，输入 `[` 可自动补全（含闭合标签）；`[poll]` 在预览中按站点发布后的样式静态展示（选项、投票人数与说明，不可投票），`[grid mode=carousel]` 预览为可切换的轮播（箭头、圆点或计数），`[date]` 预览显示为按 `timezone` 本地化的日期（如 `2026年1月1日`）或 `format` 格式，悬停显示带星期与时区的完整时间。emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片）；HTML 行内标签补全已支持（输入 `<` 触发，开标签自动带闭合标签），`mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签按 Discourse 官方 `.cooked` 样式渲染。
+- `[graphviz]` 用与站点同类的 Graphviz 引擎（viz.js 2.1.2 / Graphviz 2.40.1，随扩展离线附带）在本地渲染为 SVG，样式对齐站点（灰底、16px 内边距、居中、超宽可滚动）；只有正文出现图表时才加载引擎；DOT 语法错误时显示错误信息与原始代码。
+- 支持 Discourse 的「AI 生成内容」标记：代码围栏 ` ``` ai ` / ` ```wasm ai `（语言后加空格与 `ai`）、Markdown 引用 `> [!AI]`、`[quote ai]`、`[details=标题 ai]`，预览在对应位置显示与站点一致的「AI」徽标（标记行/徽标样式同站点）。
 - 预览的排版按站点实测值对齐：正文 16px Arial/1.5，标题使用站点字号比例（1.5157/1.3195/1.1487/1/0.8706/0.7579em），代码与引用块、表格、列表、details、投票边框等均取站点计算样式。站点会剥离 `<u>`、`<cite>`、`<dfn>`、`<q>`、`<var>`、`<samp>`、`<tt>`、`<font>`、`<center>` 标签（保留文字），预览同样剥离；`<abbr>`、`<mark>`、`<del>`、`<ins>`、`<kbd>`、`<big>`、`<small>`、`<sup>`/`<sub>` 等保留并按站点样式显示；脚注在正文中显示上标引用，悬停可看内容（站点同样不显示文末脚注列表）。
 
 ## 已知限制
