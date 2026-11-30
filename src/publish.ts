@@ -8,6 +8,7 @@ import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { cleanupUnreferencedImages, prepareImagesForPublish, rewriteLocalImageLinks } from './localImages';
 import { resolveDocument } from './postFile';
 import { PublishDialog, PublishFormValues } from './publishDialog';
+import { deleteTempDraft, isTempDraft } from './tempDrafts';
 
 interface TopicMetaSnapshot {
   title: string;
@@ -116,6 +117,7 @@ export class Publisher {
       throw new Error(error instanceof Error ? error.message : String(error));
     }
     const body = parsed.body.replace(/\r\n/g, '\n');
+    const tempDraft = isTempDraft(this.context, document.uri);
     const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
     const raw = prepared.raw.trimEnd();
     if (!raw.trim()) {
@@ -141,9 +143,13 @@ export class Publisher {
       if (form.categoryId) {
         updates.category_id = form.categoryId;
       }
-      await this.writeBack(document, updates, `topic_id=${created.topicId} post_id=${created.postId}`);
-      await this.rewriteImages(document, prepared.replacements);
-      await this.cleanupImages(document);
+      if (tempDraft) {
+        await deleteTempDraft(this.context, document, this.log);
+      } else {
+        await this.writeBack(document, updates, `topic_id=${created.topicId} post_id=${created.postId}`);
+        await this.rewriteImages(document, prepared.replacements);
+        await this.cleanupImages(document);
+      }
 
       await this.context.workspaceState.update(metaKey(created.topicId), {
         title,
@@ -188,9 +194,13 @@ export class Publisher {
     if (form.categoryId) {
       updates.category_id = form.categoryId;
     }
-    await this.writeBack(document, updates);
-    await this.rewriteImages(document, prepared.replacements);
-    await this.cleanupImages(document);
+    if (tempDraft) {
+      await deleteTempDraft(this.context, document, this.log);
+    } else {
+      await this.writeBack(document, updates);
+      await this.rewriteImages(document, prepared.replacements);
+      await this.cleanupImages(document);
+    }
 
     const url =
       typeof parsed.data.url === 'string' && parsed.data.url
@@ -223,6 +233,7 @@ export class Publisher {
         await vscode.window.showErrorMessage('正文为空，无法发布');
         return;
       }
+      const tempDraft = isTempDraft(this.context, document.uri);
       const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
       const raw = prepared.raw.trimEnd();
       if (!raw.trim()) {
@@ -237,9 +248,13 @@ export class Publisher {
           () => this.api.createReply({ topicId: replyTo, raw }),
         );
 
-        await this.writeBack(document, { post_id: created.postId, url: created.url }, `post_id=${created.postId}`);
-        await this.rewriteImages(document, prepared.replacements);
-        await this.cleanupImages(document);
+        if (tempDraft) {
+          await deleteTempDraft(this.context, document, this.log);
+        } else {
+          await this.writeBack(document, { post_id: created.postId, url: created.url }, `post_id=${created.postId}`);
+          await this.rewriteImages(document, prepared.replacements);
+          await this.cleanupImages(document);
+        }
 
         this.log(`已发布回复 topic=${replyTo} post=${created.postId}`);
         void this.notify('回复已发布', created.url);
@@ -250,8 +265,12 @@ export class Publisher {
         { location: vscode.ProgressLocation.Notification, title: '正在更新回复…' },
         () => this.api.updatePost(postId, raw),
       );
-      await this.rewriteImages(document, prepared.replacements);
-      await this.cleanupImages(document);
+      if (tempDraft) {
+        await deleteTempDraft(this.context, document, this.log);
+      } else {
+        await this.rewriteImages(document, prepared.replacements);
+        await this.cleanupImages(document);
+      }
 
       const url =
         typeof parsed.data.url === 'string' && parsed.data.url

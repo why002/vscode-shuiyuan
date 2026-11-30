@@ -36,11 +36,12 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 
 ## 架构速览
 
-- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏只显示编辑按钮）
+- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` / `shuiyuan.isUnpublishedReply` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏显示编辑按钮；回复草稿尚未发布时显示「发布回复」）
 - `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
 - `src/api.ts`：Discourse API 封装、分类/emoji 缓存（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）、错误归一化
 - `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；回复草稿直接发布）
-- `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿
+- `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿；「临时回复主题…」直接创建临时草稿
+- `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
 - `src/topicLink.ts`：主题链接/ID 解析（`/t/`、`/posts/` 与纯数字）
 - `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
@@ -104,6 +105,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 - BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致；`[quote ai]`/`[details=标题 ai]` 提供 AI 标记片段）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
 - 支持 Discourse「AI 生成内容」标记：代码围栏 ` ``` ai ` / ` ```wasm ai `、`> [!AI]`、`[quote ai]`、`[details=标题 ai]`，预览与站点一致显示「AI」徽标（`span.ai-badge`，伪元素生成文字；代码块右上角绝对定位、引用块右侧浮动、折叠详情标题行右侧）。
 - 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
+- 临时草稿（「新建临时主题」「临时回复主题…」）保存在扩展全局存储目录，不占用工作区；发布成功后整个草稿目录被直接删除（不可恢复），之后要修改已发布内容需重新拉取；发布失败时草稿保留，可继续编辑重试。
 
 ## 仓库与提交
 

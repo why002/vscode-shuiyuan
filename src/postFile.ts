@@ -3,7 +3,7 @@ import { getPostsFolder } from './config';
 import { buildFrontmatter, parseFrontmatter } from './frontmatter';
 
 export async function isPostFile(document: vscode.TextDocument): Promise<boolean> {
-  if (document.uri.scheme !== 'file') {
+  if (document.uri.scheme !== 'file' && document.uri.scheme !== 'vscode-userdata') {
     return false;
   }
   return document.languageId === 'shuiyuan' || document.fileName.toLowerCase().endsWith('.shuiyuan');

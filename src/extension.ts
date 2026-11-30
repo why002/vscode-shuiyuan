@@ -13,8 +13,9 @@ import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from 
 import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
-import { replyToTopicCommand } from './reply';
+import { replyToTopicCommand, tempReplyToTopicCommand } from './reply';
 import { StatusBar } from './statusBar';
+import { createTempTopicFile } from './tempDrafts';
 import { insertImageCommand } from './upload';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -22,6 +23,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const log = (message: string) => output.appendLine(`[${new Date().toLocaleTimeString()}] ${message}`);
   context.subscriptions.push(output);
   log('水源扩展已启动');
+
+  const refreshContext = async (): Promise<void> => {
+    const editor = vscode.window.activeTextEditor;
+    let isPost = false;
+    let linked = false;
+    let unpublishedReply = false;
+    if (editor) {
+      try {
+        isPost = await isPostFile(editor.document);
+        if (isPost) {
+          const data = parseFrontmatter(editor.document.getText()).data;
+          linked = hasPostLinkage(data);
+          const replyTo = Number(data.reply_to);
+          const postId = Number(data.post_id);
+          unpublishedReply =
+            Number.isFinite(replyTo) && replyTo > 0 && !(Number.isFinite(postId) && postId > 0);
+        }
+      } catch {
+        isPost = false;
+        linked = false;
+        unpublishedReply = false;
+      }
+    }
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.isPostFile', isPost);
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.hasLinkedPost', linked);
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.isUnpublishedReply', unpublishedReply);
+  };
+  await refreshContext();
 
   const auth = new AuthService(context, log);
   await auth.initialize();
@@ -67,10 +96,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.window.showInformationMessage('已退出水源登录');
     }),
     vscode.commands.registerCommand('shuiyuan.newTopic', () => newTopicCommand()),
+    vscode.commands.registerCommand('shuiyuan.tempNewTopic', () => tempNewTopicCommand(context)),
     vscode.commands.registerCommand('shuiyuan.replyTopic', () =>
       replyToTopicCommand(auth, api, log, (uri) => publisher.publish(uri)),
     ),
+    vscode.commands.registerCommand('shuiyuan.tempReply', () =>
+      tempReplyToTopicCommand(context, auth, api, log),
+    ),
     vscode.commands.registerCommand('shuiyuan.publish', (arg?: unknown) => publisher.publish(arg)),
+    vscode.commands.registerCommand('shuiyuan.publishReply', (arg?: unknown) => publisher.publish(arg)),
     vscode.commands.registerCommand('shuiyuan.editPost', (arg?: unknown) => publisher.publish(arg)),
     vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
@@ -82,30 +116,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth)),
   );
 
-  const refreshContext = async (): Promise<void> => {
-    const editor = vscode.window.activeTextEditor;
-    let isPost = false;
-    let linked = false;
-    if (editor) {
-      try {
-        isPost = await isPostFile(editor.document);
-        if (isPost) {
-          linked = hasPostLinkage(parseFrontmatter(editor.document.getText()).data);
-        }
-      } catch {
-        isPost = false;
-        linked = false;
-      }
-    }
-    await vscode.commands.executeCommand('setContext', 'shuiyuan.isPostFile', isPost);
-    await vscode.commands.executeCommand('setContext', 'shuiyuan.hasLinkedPost', linked);
-  };
-
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       void refreshContext();
       void preview.onActiveEditorChanged(editor);
     }),
+    vscode.window.onDidChangeWindowState(() => void refreshContext()),
+    vscode.window.onDidChangeVisibleTextEditors(() => void refreshContext()),
     vscode.workspace.onDidOpenTextDocument(() => void refreshContext()),
     vscode.workspace.onDidChangeTextDocument((event) => {
       preview.onDocumentChanged(event.document);
@@ -156,6 +173,27 @@ async function newTopicCommand(): Promise<void> {
     await createNewTopicFile(name.trim());
     await vscode.window.showInformationMessage(
       '帖子文件已创建。写作完成后按 Ctrl+Alt+P 打开发布设置，填写标题、分类和标签。',
+    );
+  } catch (error) {
+    await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function tempNewTopicCommand(context: vscode.ExtensionContext): Promise<void> {
+  const name = await vscode.window.showInputBox({
+    title: '新建临时主题',
+    prompt: '输入主题标题（发布时还可修改），发布成功后草稿会自动删除',
+    value: '临时主题',
+    validateInput: (value) => (value.trim() ? undefined : '标题不能为空'),
+  });
+  if (!name?.trim()) {
+    return;
+  }
+
+  try {
+    await createTempTopicFile(context, name.trim());
+    await vscode.window.showInformationMessage(
+      '临时主题草稿已创建。写好后按 Ctrl+Alt+P 打开发布设置，发布成功后草稿会自动删除。',
     );
   } catch (error) {
     await vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
@@ -246,7 +284,9 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
   }
   items.push(
     { label: '$(new-file) 新建主题', action: 'shuiyuan.newTopic' },
+    { label: '$(new-file) 新建临时主题', action: 'shuiyuan.tempNewTopic' },
     { label: '$(reply) 回复主题…', action: 'shuiyuan.replyTopic' },
+    { label: '$(reply) 临时回复主题…', action: 'shuiyuan.tempReply' },
     { label: '$(cloud-upload) 发布 / 更新当前帖子', action: 'shuiyuan.publish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },

@@ -97,6 +97,11 @@
         "category": "水源"
       },
       {
+        "command": "shuiyuan.tempNewTopic",
+        "title": "新建临时主题",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.replyTopic",
         "title": "回复主题…",
         "category": "水源",
@@ -106,12 +111,26 @@
         }
       },
       {
+        "command": "shuiyuan.tempReply",
+        "title": "临时回复主题…",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.publish",
         "title": "发布 / 更新帖子",
         "category": "水源",
         "icon": {
           "light": "resources/icons/light/publish.svg",
           "dark": "resources/icons/dark/publish.svg"
+        }
+      },
+      {
+        "command": "shuiyuan.publishReply",
+        "title": "发布回复",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/reply.svg",
+          "dark": "resources/icons/dark/reply.svg"
         }
       },
       {
@@ -183,6 +202,10 @@
           "when": "false"
         },
         {
+          "command": "shuiyuan.publishReply",
+          "when": "false"
+        },
+        {
           "command": "shuiyuan.publish",
           "when": "shuiyuan.isPostFile"
         },
@@ -215,8 +238,13 @@
           "group": "navigation@10"
         },
         {
+          "command": "shuiyuan.publishReply",
+          "when": "shuiyuan.isPostFile && shuiyuan.isUnpublishedReply",
+          "group": "navigation@10"
+        },
+        {
           "command": "shuiyuan.editPost",
-          "when": "shuiyuan.isPostFile && shuiyuan.hasLinkedPost",
+          "when": "shuiyuan.isPostFile && shuiyuan.hasLinkedPost && !shuiyuan.isUnpublishedReply",
           "group": "navigation@10"
         },
         {
@@ -238,7 +266,12 @@
         },
         {
           "command": "shuiyuan.publish",
-          "when": "shuiyuan.isPostFile",
+          "when": "shuiyuan.isPostFile && !shuiyuan.isUnpublishedReply",
+          "group": "shuiyuan@2"
+        },
+        {
+          "command": "shuiyuan.publishReply",
+          "when": "shuiyuan.isPostFile && shuiyuan.isUnpublishedReply",
           "group": "shuiyuan@2"
         },
         {
