@@ -77,6 +77,23 @@ export interface UploadResult {
   shortUrl: string;
 }
 
+export interface EmojiEntry {
+  name: string;
+  url: string;
+}
+
+export interface EmojiGroup {
+  id: string;
+  emojis: EmojiEntry[];
+}
+
+export interface EmojiCatalog {
+  groups: EmojiGroup[];
+  favorites: EmojiEntry[];
+  urls: Map<string, string>;
+  aliases: Record<string, string[]>;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   json?: unknown;
@@ -87,7 +104,7 @@ const USER_AGENT = 'vscode-shuiyuan/0.1.0';
 
 export class DiscourseApi {
   private categoriesPromise?: Promise<CategoryChoice[]>;
-  private emojisPromise?: Promise<Map<string, string>>;
+  private emojiCatalogPromise?: Promise<EmojiCatalog>;
 
   constructor(
     private readonly getSiteUrl: () => string,
@@ -101,7 +118,7 @@ export class DiscourseApi {
 
   invalidateCaches(): void {
     this.categoriesPromise = undefined;
-    this.emojisPromise = undefined;
+    this.emojiCatalogPromise = undefined;
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -188,53 +205,79 @@ export class DiscourseApi {
     return choices.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
   }
 
-  async getEmojis(): Promise<Map<string, string>> {
-    if (!this.emojisPromise) {
-      this.emojisPromise = this.fetchEmojis().catch((error) => {
-        this.emojisPromise = undefined;
+  async getEmojiCatalog(): Promise<EmojiCatalog> {
+    if (!this.emojiCatalogPromise) {
+      this.emojiCatalogPromise = this.fetchEmojiCatalog().catch((error) => {
+        this.emojiCatalogPromise = undefined;
         throw error;
       });
     }
-    return this.emojisPromise;
+    return this.emojiCatalogPromise;
   }
 
-  private async fetchEmojis(): Promise<Map<string, string>> {
+  async getEmojis(): Promise<Map<string, string>> {
+    return (await this.getEmojiCatalog()).urls;
+  }
+
+  private async fetchEmojiCatalog(): Promise<EmojiCatalog> {
     const data = await this.request<Record<string, unknown>>('/emojis.json');
-    const map = new Map<string, string>();
-    const add = (name: unknown, url: unknown): void => {
-      if (typeof name !== 'string' || typeof url !== 'string') {
-        return;
-      }
-      const key = name.replace(/^:+|:+$/g, '');
-      if (key && url && !map.has(key)) {
-        map.set(key, url);
-      }
-    };
-    for (const group of Object.values(data ?? {})) {
-      if (Array.isArray(group)) {
-        for (const emoji of group) {
+    const urls = new Map<string, string>();
+    const groups: EmojiGroup[] = [];
+    const favorites: EmojiEntry[] = [];
+
+    const collect = (value: unknown): EmojiEntry[] => {
+      const entries: EmojiEntry[] = [];
+      const seen = new Set<string>();
+      const add = (name: unknown, url: unknown): void => {
+        if (typeof name !== 'string' || typeof url !== 'string') {
+          return;
+        }
+        const key = name.replace(/^:+|:+$/g, '');
+        if (key && url && !seen.has(key)) {
+          seen.add(key);
+          entries.push({ name: key, url });
+        }
+      };
+      if (Array.isArray(value)) {
+        for (const emoji of value) {
           const record = emoji as { name?: unknown; url?: unknown } | undefined;
           add(record?.name, record?.url);
         }
-      } else if (group && typeof group === 'object') {
-        for (const [name, url] of Object.entries(group as Record<string, unknown>)) {
+      } else if (value && typeof value === 'object') {
+        for (const [name, url] of Object.entries(value as Record<string, unknown>)) {
           add(name, url);
         }
       }
+      return entries;
+    };
+
+    for (const [id, value] of Object.entries(data ?? {})) {
+      const entries = collect(value);
+      for (const entry of entries) {
+        if (!urls.has(entry.name)) {
+          urls.set(entry.name, entry.url);
+        }
+      }
+      if (id === 'favorites') {
+        favorites.push(...entries);
+      } else if (entries.length > 0) {
+        groups.push({ id, emojis: entries });
+      }
     }
+
     // 同名别名可能互相指向，多轮解析直到稳定（最多 3 轮）
     for (let round = 0; round < 3; round += 1) {
       let added = false;
       for (const [name, aliases] of Object.entries(EMOJI_ALIASES)) {
-        const url = map.get(name);
+        const url = urls.get(name);
         if (!url || !Array.isArray(aliases)) {
           continue;
         }
         for (const alias of aliases) {
-          if (typeof alias !== 'string' || !alias || map.has(alias)) {
+          if (typeof alias !== 'string' || !alias || urls.has(alias)) {
             continue;
           }
-          map.set(alias, url);
+          urls.set(alias, url);
           added = true;
         }
       }
@@ -242,7 +285,8 @@ export class DiscourseApi {
         break;
       }
     }
-    return map;
+
+    return { groups, favorites, urls, aliases: EMOJI_ALIASES };
   }
 
   async createTopic(input: { title: string; raw: string; categoryId?: number; tags: string[] }): Promise<CreatedTopic> {

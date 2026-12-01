@@ -50,6 +50,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）；`upload://` 本地副本缺失（发布后已清理）或正文直接引用站点 uploads 链接时，预览经扩展宿主带 API Key 下载并缓存到 `topic-images/` 后显示（失败按 60 秒退避，不打断预览）
 - `src/graphviz.ts` + `media/graphviz/`：`[graphviz]` 图表的本地渲染，按需加载 viz.js 2.1.2（Graphviz 2.40.1 引擎，MIT/EPL，见 `media/graphviz/LICENSE`）在扩展宿主中把 DOT 渲染为 SVG
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
+- `src/emojiPanel.ts` + `media/emojiPanel.css/js`：表情面板（「插入表情…」，`Ctrl+Alt+E`），用 `/emojis.json` 的分组做左侧分类，支持按名称与别名搜索；「常用」按最近插入记录（全局存储，最多 32 个，可清空），站点返回的 `favorites` 作为首次使用的默认列表；点击后把 `:短码: ` 插入打开面板时对应的 `.shuiyuan` 光标处，面板保持在侧边可继续选择
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`graphviz`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
 - `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
 - `src/latexCompletion.ts`：`.shuiyuan` 公式区域内输入 `\` 触发 LaTeX 命令补全（结构、希腊字母、运算符、大符号/函数、字体、间距、环境，候选带中文说明），输入 `$` 插入公式分隔符，`\begin{` / `\end{` 后触发环境名补全；frontmatter、代码块、行内代码与 `[code]` 内不触发
@@ -100,6 +101,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 
 - `Ctrl+Alt+P`（mac `Cmd+Alt+P`）：发布 / 更新
 - `Ctrl+Alt+V`（mac `Cmd+Alt+V`）：水源预览
+- `Ctrl+Alt+E`（mac `Cmd+Alt+E`）：插入表情
 - `Ctrl+Alt+U`（mac `Cmd+Alt+U`）：插入本地图片
 
 ## 已知限制与 Roadmap

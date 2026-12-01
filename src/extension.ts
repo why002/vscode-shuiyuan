@@ -4,6 +4,7 @@ import { AuthService, ensureLoggedIn } from './auth';
 import { registerBbcodeCompletion } from './bbcodeCompletion';
 import { showBbcodeHelp } from './bbcodeHelp';
 import { getSiteUrl } from './config';
+import { EmojiPanel } from './emojiPanel';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { registerHtmlCompletion } from './htmlCompletion';
@@ -61,6 +62,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const puller = new Puller(context, auth, api, log);
   const preview = new PreviewManager(context, api, auth, log);
   const topicReader = new TopicReader(context, auth, api, log);
+  const emojiPanel = new EmojiPanel(context, auth, api, log);
   publisher.setReplyPublishedHandler((topicId, postNumber) => {
     void topicReader.onReplyPublished(topicId, postNumber);
   });
@@ -117,6 +119,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
     vscode.commands.registerCommand('shuiyuan.browseTopic', () => topicReader.show()),
+    vscode.commands.registerCommand('shuiyuan.insertEmoji', () => emojiPanel.show()),
     vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
@@ -158,6 +161,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     preview,
     topicReader,
+    emojiPanel,
   );
 
   await refreshContext();
@@ -298,6 +302,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(reply) 临时回复主题…', action: 'shuiyuan.tempReply' },
     { label: '$(cloud-upload) 发布 / 更新当前帖子', action: 'shuiyuan.publish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
+    { label: '$(smiley) 插入表情…', action: 'shuiyuan.insertEmoji' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },

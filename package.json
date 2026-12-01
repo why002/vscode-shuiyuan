@@ -174,6 +174,15 @@
         "category": "水源"
       },
       {
+        "command": "shuiyuan.insertEmoji",
+        "title": "插入表情…",
+        "category": "水源",
+        "icon": {
+          "light": "resources/icons/light/emoji.svg",
+          "dark": "resources/icons/dark/emoji.svg"
+        }
+      },
+      {
         "command": "shuiyuan.uploadImage",
         "title": "插入图片",
         "category": "水源",
@@ -226,6 +235,10 @@
           "when": "shuiyuan.isPostFile"
         },
         {
+          "command": "shuiyuan.insertEmoji",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
           "command": "shuiyuan.uploadImage",
           "when": "shuiyuan.isPostFile"
         },
@@ -265,9 +278,14 @@
           "group": "navigation@11"
         },
         {
-          "command": "shuiyuan.uploadImage",
+          "command": "shuiyuan.insertEmoji",
           "when": "shuiyuan.isPostFile",
           "group": "navigation@12"
+        },
+        {
+          "command": "shuiyuan.uploadImage",
+          "when": "shuiyuan.isPostFile",
+          "group": "navigation@13"
         }
       ],
       "editor/context": [
@@ -287,14 +305,19 @@
           "group": "shuiyuan@2"
         },
         {
-          "command": "shuiyuan.uploadImage",
+          "command": "shuiyuan.insertEmoji",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@3"
         },
         {
-          "command": "shuiyuan.openInBrowser",
+          "command": "shuiyuan.uploadImage",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@4"
+        },
+        {
+          "command": "shuiyuan.openInBrowser",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@5"
         }
       ],
       "explorer/context": [
@@ -316,6 +339,12 @@
         "command": "shuiyuan.preview",
         "key": "ctrl+alt+v",
         "mac": "cmd+alt+v",
+        "when": "shuiyuan.isPostFile && editorTextFocus"
+      },
+      {
+        "command": "shuiyuan.insertEmoji",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e",
         "when": "shuiyuan.isPostFile && editorTextFocus"
       },
       {
