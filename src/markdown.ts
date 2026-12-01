@@ -5,6 +5,7 @@ export interface RenderContext {
   emojiMap: Map<string, string>;
   siteUrl: string;
   resolveImage?: (src: string) => string | undefined;
+  resolveLink?: (href: string) => string | undefined;
 }
 
 const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[^>]*>/gi;
@@ -31,6 +32,19 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
       token.attrSet('src', mapped);
     }
     return defaultImageRule(tokens, idx, options, env, self);
+  };
+
+  const defaultLinkOpenRule =
+    md.renderer.rules.link_open ??
+    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const href = token.attrGet('href');
+    const mapped = href && context.resolveLink ? context.resolveLink(href) : undefined;
+    if (mapped) {
+      token.attrSet('href', mapped);
+    }
+    return defaultLinkOpenRule(tokens, idx, options, env, self);
   };
 
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');

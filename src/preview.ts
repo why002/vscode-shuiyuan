@@ -5,7 +5,7 @@ import { DiscourseApi } from './api';
 import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
-import { ImageSource, ImageUploadCache, classifyRenderedSource } from './localImages';
+import { FILE_FOLDER, IMAGE_FOLDER, ImageSource, ImageUploadCache, classifyRenderedSource } from './localImages';
 import { RemoteImageCache } from './remoteImages';
 import { renderGraphvizBlocks } from './graphviz';
 import { collectImageSources, renderPostMarkdown } from './markdown';
@@ -218,7 +218,23 @@ export class PreviewManager implements vscode.Disposable {
       html = `<div class="preview-error">${escapeHtml(errorText)}</div>`;
     } else {
       const resolveImage = await this.buildImageResolver(document, bodyText, siteUrl);
-      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage });
+      const docDir = path.dirname(document.uri.fsPath);
+      const resolveLink = (href: string): string | undefined => {
+        const source = classifyRenderedSource(href, docDir);
+        if (source.kind !== 'local') {
+          return undefined;
+        }
+        const relative = path.relative(docDir, source.filePath);
+        if (relative.startsWith('..') || path.isAbsolute(relative)) {
+          return undefined;
+        }
+        const first = relative.split(path.sep)[0].toLowerCase();
+        if (first !== IMAGE_FOLDER && first !== FILE_FOLDER) {
+          return undefined;
+        }
+        return vscode.Uri.file(source.filePath).toString();
+      };
+      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage, resolveLink });
       html = await renderGraphvizBlocks(html, this.context.extensionUri.fsPath);
     }
 

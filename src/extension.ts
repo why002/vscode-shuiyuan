@@ -20,7 +20,7 @@ import { StatusBar } from './statusBar';
 import { registerTagHighlight } from './tagHighlight';
 import { createTempTopicFile } from './tempDrafts';
 import { TopicReader } from './topicReader';
-import { insertImageCommand } from './upload';
+import { insertFileCommand, insertImageCommand } from './upload';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const output = vscode.window.createOutputChannel('水源');
@@ -126,6 +126,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.browseTopic', () => topicReader.show()),
     vscode.commands.registerCommand('shuiyuan.insertEmoji', () => emojiPanel.show()),
     vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
+    vscode.commands.registerCommand('shuiyuan.insertFile', () => insertFileCommand()),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
     vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
@@ -309,6 +310,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
     { label: '$(smiley) 插入表情…', action: 'shuiyuan.insertEmoji' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
+    { label: '$(file) 插入文件…', action: 'shuiyuan.insertFile' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
     { label: '$(comment-discussion) 浏览水源主题…', action: 'shuiyuan.browseTopic' },

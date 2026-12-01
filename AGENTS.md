@@ -32,7 +32,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 9. **网络与限流**：扩展宿主的 fetch 不读取系统代理；分类和 emoji 使用会话缓存，发布流程加单飞保护，注意水源约 60 次/分钟的限流。
 10. **代码风格**：保持精简，不写无意义注释；不做与当前任务无关的重构；新增依赖前先确认必要性。
 11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@discobot` 这类站点内置机器人占位。
-12. **图片工作流**：插入图片复制到帖子同目录 `image/` 并插入相对链接；发布/更新时按内容 sha256 缓存上传，发送内容与成功后写回的链接使用 `upload://`；任一张图片校验或上传失败都要中止发布并给出中文提示（含行号）；发布成功后清理当前帖子 `image/` 中未被工作区内任何 `.shuiyuan` 引用的图片（移入回收站，失败跳过）。
+12. **图片/文件工作流**：插入图片复制到帖子同目录 `image/`、插入文件复制到 `file/`，正文插入相对链接（图片 `![](image/…)`，文件 `[文件名](file/…)`）；发布/更新时按内容 sha256 缓存上传，发送内容与成功后写回的链接使用 `upload://`；任一张图片或文件校验/上传失败都要中止发布并给出中文提示（含行号）；发布成功后清理当前帖子 `image/`、`file/` 中未被工作区内任何 `.shuiyuan` 引用的图片/文件（移入回收站，失败跳过）。
 
 ## 架构速览
 
@@ -59,9 +59,9 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `media/mathjax/`：随扩展附带的 MathJax 4.1.3（Apache-2.0，见 `media/mathjax/LICENSE`）`tex-mml-chtml.js`（TeX + MathML 输入、HTML/CHTML 输出，与站点默认一致）及 `fonts/mathjax-newcm-font/chtml/` 本地字体（woff2 与按需加载的 dynamic 字形分片，`loader.paths.fonts` / `chtml.fontURL` 指向本地，离线可用），预览 Webview 按站点插件同样的方式渲染 `span.math` / `div.math`（隐藏原文，用 `\(…\)` / `\[…\]` 包裹后 typeset）
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/tagHighlight.ts`：`.shuiyuan` 内 BBCode 标签 `[…]` 与 HTML 标签 `<…>` 的嵌套彩虹高亮，标签连同空格参数整体着色，层级循环使用主题括号色 `editorBracketHighlight.foreground1-3`；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown `![…](…)`、`[img]…[/img]`）、链接（Markdown `[文字](链接)` 整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及多行块，边界规则与站点 Math 插件一致）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、围栏代码块、行内代码与 `[code]` 内容跳过；`package.json` 的 `configurationDefaults` 为该语言关闭了原生括号对着色，避免与装饰颜色冲突
-- `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
+- `src/upload.ts`：插入图片（复制到帖子同目录 `image/` 并插入 `![](…)`，仅 `.shuiyuan`）与插入文件（复制到 `file/` 并插入 `[文件名](file/…)`，任意类型，仅 `.shuiyuan`）；编辑器标题栏的「插入」按钮（`shuiyuan.insertMenu` 下拉子菜单）聚合插入图片、插入文件、插入表情三个命令
 - `src/imageDrop.ts`：往 `.shuiyuan` 编辑器里拖入图片文件时自动复制到 `image/` 并在拖放位置插入相对链接（`DocumentDropEditProvider`；支持从系统资源管理器拖入与从 VS Code 资源管理器拖拽，多张按拖入顺序插入；含非图片文件或非 png/jpg/jpeg/gif/webp 时不接管，交给 VS Code 默认行为；超过 25MB 的图片跳过并提示）
-- `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
+- `src/localImages.ts`：本地图片/文件扫描（内联图片与 `image/`、`file/` 下的普通链接）、复制去重、上传缓存（按内容 sha256 共用）、发布时上传替换与链接改写、发布后清理未引用附件
 - `src/remoteImages.ts`：站点 uploads / secure uploads 图片的共享磁盘缓存（全局存储 `topic-images/`，按 URL 的 sha256 命名），主题浏览按需下载与预览回退共用
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
 - `test-workspace/水源/示例主题.shuiyuan`、`test-workspace/水源/公式对照.shuiyuan`：F5 调试与预览回归样例（后者覆盖 LaTeX 公式写法）
@@ -98,12 +98,16 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 
 图片放在帖子同目录的 `image/` 下，正文使用 `![描述](image/文件名)` 内联语法；发布 / 更新时自动上传，发送内容与成功后写回的链接为 `upload://`。
 
+附件放在帖子同目录的 `file/` 下，正文使用 `[文件名](file/文件名)` 链接语法；发布 / 更新时同样自动上传并写回 `upload://` 链接（站点显示为可下载链接）。预览中未发布前点击 `image/`、`file/` 下的本地链接会用系统默认程序打开本地文件，发布后回退为站点链接；其他相对路径按站内相对链接处理，不上传也不改写。
+
 ## 快捷键
 
 - `Ctrl+Alt+P`（mac `Cmd+Alt+P`）：发布 / 更新
 - `Ctrl+Alt+V`（mac `Cmd+Alt+V`）：水源预览
 - `Ctrl+Alt+E`（mac `Cmd+Alt+E`）：插入表情
 - `Ctrl+Alt+U`（mac `Cmd+Alt+U`）：插入本地图片
+
+编辑器标题栏只有一个「插入」下拉按钮，点击后在菜单中选择插入图片 / 插入文件… / 插入表情…；插入文件没有独立快捷键，可通过下拉菜单、右键菜单或命令面板使用。
 
 ## 已知限制与 Roadmap
 
@@ -112,7 +116,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 - Discourse Math 公式支持 `$…$`、`\(…\)`（行内，不能换行）与 `$$…$$`（独占一行或 `$$` 单独成行）、`\[…\]`（块级），行内 `$` 采用与站点插件相同的边界启发式（空格/标点/中文标点旁才生效，`20$`、`$5 and $6` 不渲染），frontmatter、代码块、行内代码、`[code]` 与转义 `\$` 内不解析；`[math]` BBCode 与 ASCIIMath `%…%` 站点不支持，预览同样不处理。预览用随扩展附带的 MathJax 4.1.3（与站点同版本，HTML/CHTML 输出，字体随扩展离线附带）在 Webview 内渲染，渲染方式与站点插件一致（`startup.typeset: false`，隐藏原文后 typeset `\(…\)`/`\[…\]` 包裹的包装元素），排版基本一致，语法错误按 MathJax 默认样式以红字显示。编辑器内 LaTeX 补全仅在公式区域内触发。
 - BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致；`[quote ai]`/`[details=标题 ai]` 提供 AI 标记片段）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。
 - 支持 Discourse「AI 生成内容」标记：代码围栏 ` ``` ai ` / ` ```wasm ai `、`> [!AI]`、`[quote ai]`、`[details=标题 ai]`，预览与站点一致显示「AI」徽标（`span.ai-badge`，伪元素生成文字；代码块右上角绝对定位、引用块右侧浮动、折叠详情标题行右侧）。
-- 图片超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传。
+- 图片与文件超过 25MB 会在插入与发布时本地拦截；发布成功后会清理帖子 `image/`、`file/` 目录中未被工作区内任何 `.shuiyuan` 引用的图片/文件（含已改写为 `upload://` 的本地副本，移入回收站），之后 `upload://` 预览回退站点短链；引用式图片与 HTML `<img>` 不会自动上传，引用式链接同样不上传。
 - 临时草稿（「新建临时主题」「临时回复主题…」）保存在扩展全局存储目录，不占用工作区；发布成功后整个草稿目录被直接删除（不可恢复），之后要修改已发布内容需重新拉取；发布失败时草稿保留，可继续编辑重试。
 
 ## 仓库与提交

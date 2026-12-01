@@ -469,7 +469,7 @@ export class DiscourseApi {
     }
   }
 
-  async uploadImage(bytes: Uint8Array, fileName: string, mime: string): Promise<UploadResult> {
+  async uploadFile(bytes: Uint8Array, fileName: string, mime: string): Promise<UploadResult> {
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     const form = new FormData();
     form.append('file', new Blob([buffer], { type: mime }), fileName);
@@ -490,7 +490,7 @@ export class DiscourseApi {
     if (data?.url) {
       return { shortUrl: String(data.url) };
     }
-    throw new ApiError(0, [], '上传成功但未返回图片链接');
+    throw new ApiError(0, [], '上传成功但未返回文件链接');
   }
 
   async fetchUpload(url: string): Promise<{ bytes: Uint8Array; mime: string }> {

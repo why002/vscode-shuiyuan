@@ -9,7 +9,9 @@ import { parseFrontmatter } from './frontmatter';
 import { collectImageSources } from './markdown';
 
 export const IMAGE_FOLDER = 'image';
+export const FILE_FOLDER = 'file';
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
   png: 'image/png',
@@ -19,7 +21,37 @@ export const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
   webp: 'image/webp',
 };
 
-export interface ImageLinkRef {
+const FILE_MIME_BY_EXTENSION: Record<string, string> = {
+  ...IMAGE_MIME_BY_EXTENSION,
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  json: 'application/json',
+  xml: 'application/xml',
+  csv: 'text/csv',
+  zip: 'application/zip',
+  gz: 'application/gzip',
+  tar: 'application/x-tar',
+  '7z': 'application/x-7z-compressed',
+  rar: 'application/vnd.rar',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  mp4: 'video/mp4',
+};
+
+export function attachmentMime(fileName: string): string {
+  const extension = path.extname(fileName).slice(1).toLowerCase();
+  return FILE_MIME_BY_EXTENSION[extension] ?? 'application/octet-stream';
+}
+
+export interface LocalRef {
+  kind: 'image' | 'file';
   destStart: number;
   destEnd: number;
   rawDest: string;
@@ -30,7 +62,7 @@ export type ImageSource =
   | { kind: 'upload'; shortUrl: string }
   | { kind: 'remote' };
 
-export interface InsertedImage {
+export interface InsertedAttachment {
   fileUri: vscode.Uri;
   relativePath: string;
   fileName: string;
@@ -43,22 +75,16 @@ export interface ImageUploadRecord {
   updatedAt: number;
 }
 
-export interface PreparedImages {
-  raw: string;
-  replacements: Map<string, string>;
-  uploaded: number;
-  reused: number;
-}
-
 interface ImageJob {
   filePath: string;
   fileName: string;
   mime: string;
+  kind: 'image' | 'file';
   line: number;
   rawDests: Set<string>;
 }
 
-interface ParsedImage {
+interface ParsedLink {
   destStart: number;
   destEnd: number;
   rawDest: string;
@@ -80,8 +106,8 @@ const DESTINATION_ESCAPES: Record<string, string> = {
 };
 const linkParser = new MarkdownIt();
 
-export function scanImageLinks(markdown: string): ImageLinkRef[] {
-  const refs: ImageLinkRef[] = [];
+export function scanLocalRefs(markdown: string): LocalRef[] {
+  const refs: LocalRef[] = [];
   const total = markdown.length;
   let index = 0;
   let lineStart = 0;
@@ -120,9 +146,18 @@ export function scanImageLinks(markdown: string): ImageLinkRef[] {
     }
 
     if (char === '!' && markdown[index + 1] === '[') {
-      const parsed = parseInlineImage(markdown, index);
+      const parsed = parseInlineLink(markdown, index + 1);
       if (parsed) {
-        refs.push({ destStart: parsed.destStart, destEnd: parsed.destEnd, rawDest: parsed.rawDest });
+        refs.push({ kind: 'image', destStart: parsed.destStart, destEnd: parsed.destEnd, rawDest: parsed.rawDest });
+        index = parsed.end;
+        continue;
+      }
+    }
+
+    if (char === '[') {
+      const parsed = parseInlineLink(markdown, index);
+      if (parsed) {
+        refs.push({ kind: 'file', destStart: parsed.destStart, destEnd: parsed.destEnd, rawDest: parsed.rawDest });
         index = parsed.end;
         continue;
       }
@@ -176,27 +211,32 @@ export function classifyRawDestination(rawDest: string, docDir: string): ImageSo
   return classifyRenderedSource(normalized, docDir);
 }
 
-export function encodeImageDestination(relativePath: string): string {
+export function encodeDestination(relativePath: string): string {
   return relativePath
     .split('/')
     .map((segment) => segment.replace(/[% ()?#<>]/g, (char) => DESTINATION_ESCAPES[char]))
     .join('/');
 }
 
-export async function copyImageIntoPostFolder(source: vscode.Uri, documentUri: vscode.Uri): Promise<InsertedImage> {
+export async function copyIntoPostFolder(
+  source: vscode.Uri,
+  documentUri: vscode.Uri,
+  folder: string,
+): Promise<InsertedAttachment> {
   const sourceBytes = await vscode.workspace.fs.readFile(source);
-  return saveImageIntoPostFolder(sourceBytes, path.basename(source.fsPath), documentUri, source.fsPath);
+  return saveIntoPostFolder(sourceBytes, path.basename(source.fsPath), documentUri, folder, source.fsPath);
 }
 
-export async function saveImageIntoPostFolder(
+export async function saveIntoPostFolder(
   bytes: Uint8Array,
   fileName: string,
   documentUri: vscode.Uri,
+  folder: string,
   sourcePath?: string,
-): Promise<InsertedImage> {
+): Promise<InsertedAttachment> {
   const docDir = path.dirname(documentUri.fsPath);
-  const imageDir = vscode.Uri.file(path.join(docDir, IMAGE_FOLDER));
-  await vscode.workspace.fs.createDirectory(imageDir);
+  const targetDir = vscode.Uri.file(path.join(docDir, folder));
+  await vscode.workspace.fs.createDirectory(targetDir);
 
   const extension = path.extname(fileName);
   const base = extension ? fileName.slice(0, -extension.length) : fileName;
@@ -204,8 +244,8 @@ export async function saveImageIntoPostFolder(
 
   for (let index = 1; index <= 100; index += 1) {
     const candidate = index === 1 ? fileName : `${base}-${index}${extension}`;
-    const target = vscode.Uri.file(path.join(docDir, IMAGE_FOLDER, candidate));
-    const relativePath = `${IMAGE_FOLDER}/${candidate}`;
+    const target = vscode.Uri.file(path.join(docDir, folder, candidate));
+    const relativePath = `${folder}/${candidate}`;
     if (sourcePath && samePath(target.fsPath, sourcePath)) {
       return { fileUri: target, relativePath, fileName: candidate };
     }
@@ -218,7 +258,7 @@ export async function saveImageIntoPostFolder(
       return { fileUri: target, relativePath, fileName: candidate };
     }
   }
-  throw new Error('同名图片过多，请重命名后重试');
+  throw new Error('同名文件过多，请重命名后重试');
 }
 
 export class ImageUploadCache {
@@ -258,15 +298,22 @@ export class ImageUploadCache {
   }
 }
 
-export async function prepareImagesForPublish(
+export interface PreparedAttachments {
+  raw: string;
+  replacements: Map<string, string>;
+  uploaded: number;
+  reused: number;
+}
+
+export async function prepareAttachmentsForPublish(
   document: vscode.TextDocument,
   raw: string,
   api: DiscourseApi,
   memento: vscode.Memento,
   log: (message: string) => void,
-): Promise<PreparedImages> {
+): Promise<PreparedAttachments> {
   const docDir = path.dirname(document.uri.fsPath);
-  const refs = scanImageLinks(raw);
+  const refs = scanLocalRefs(raw);
   const jobs = new Map<string, ImageJob>();
   const problems: string[] = [];
 
@@ -275,12 +322,16 @@ export async function prepareImagesForPublish(
     if (source.kind !== 'local') {
       continue;
     }
+    if (ref.kind === 'file' && !isAttachmentPath(source.filePath, docDir)) {
+      continue;
+    }
     const jobKey = source.filePath.toLowerCase();
     let job = jobs.get(jobKey);
     if (!job) {
       const fileName = path.basename(source.filePath);
       const extension = path.extname(fileName).slice(1).toLowerCase();
       const mime = IMAGE_MIME_BY_EXTENSION[extension];
+      const label = ref.kind === 'image' ? '图片' : '文件';
       const line = lineOf(raw, ref.destStart);
       let stat: vscode.FileStat | undefined;
       try {
@@ -289,22 +340,33 @@ export async function prepareImagesForPublish(
         stat = undefined;
       }
       if (!stat || !(stat.type & vscode.FileType.File)) {
-        problems.push(`正文第 ${line} 行的图片不存在或不是文件：${ref.rawDest}`);
+        problems.push(`正文第 ${line} 行的${label}不存在或不是文件：${ref.rawDest}`);
         continue;
       }
       if (stat.size === 0) {
-        problems.push(`正文第 ${line} 行的图片是空文件：${ref.rawDest}`);
+        problems.push(`正文第 ${line} 行的${label}是空文件：${ref.rawDest}`);
         continue;
       }
-      if (stat.size > MAX_IMAGE_BYTES) {
+      if (ref.kind === 'image' && stat.size > MAX_IMAGE_BYTES) {
         problems.push(`正文第 ${line} 行的图片超过 25MB：${ref.rawDest}`);
         continue;
       }
-      if (!mime) {
+      if (ref.kind === 'file' && stat.size > MAX_FILE_BYTES) {
+        problems.push(`正文第 ${line} 行的文件超过 25MB：${ref.rawDest}`);
+        continue;
+      }
+      if (ref.kind === 'image' && !mime) {
         problems.push(`正文第 ${line} 行的图片格式不支持：${ref.rawDest}`);
         continue;
       }
-      job = { filePath: source.filePath, fileName, mime, line, rawDests: new Set() };
+      job = {
+        filePath: source.filePath,
+        fileName,
+        mime: mime ?? attachmentMime(fileName),
+        kind: ref.kind,
+        line,
+        rawDests: new Set(),
+      };
       jobs.set(jobKey, job);
     }
     job.rawDests.add(ref.rawDest);
@@ -322,7 +384,7 @@ export async function prepareImagesForPublish(
 
   if (jobs.size > 0) {
     await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: '正在上传正文中的本地图片…' },
+      { location: vscode.ProgressLocation.Notification, title: '正在上传正文中的本地图片与文件…' },
       async (progress) => {
         let index = 0;
         for (const job of jobs.values()) {
@@ -334,17 +396,18 @@ export async function prepareImagesForPublish(
           if (shortUrl) {
             reused += 1;
             await cache.record(sha256, shortUrl, job.filePath);
-            log(`复用已上传图片：${job.fileName}`);
+            log(`复用已上传文件：${job.fileName}`);
           } else {
             try {
-              shortUrl = (await api.uploadImage(bytes, job.fileName, job.mime)).shortUrl;
+              shortUrl = (await api.uploadFile(bytes, job.fileName, job.mime)).shortUrl;
             } catch (error) {
               const dest = job.rawDests.values().next().value ?? job.fileName;
-              throw new Error(`图片上传失败：正文第 ${job.line} 行的 ${dest}：${describeApiError(error)}`);
+              const label = job.kind === 'image' ? '图片' : '文件';
+              throw new Error(`${label}上传失败：正文第 ${job.line} 行的 ${dest}：${describeApiError(error)}`);
             }
             await cache.record(sha256, shortUrl, job.filePath);
             uploaded += 1;
-            log(`已上传图片：${job.fileName} -> ${shortUrl}`);
+            log(`已上传文件：${job.fileName} -> ${shortUrl}`);
           }
           for (const dest of job.rawDests) {
             replacements.set(dest, shortUrl);
@@ -356,30 +419,40 @@ export async function prepareImagesForPublish(
 
   const replaced = rebuildRaw(raw, refs, replacements);
   if (replacements.size > 0) {
-    const leftovers = collectImageSources(replaced).filter(
-      (src) => classifyRenderedSource(src, docDir).kind === 'local',
-    );
-    if (leftovers.length > 0) {
-      const shown = leftovers.slice(0, 3).join('、');
+    const leftovers = new Set<string>();
+    for (const src of collectImageSources(replaced)) {
+      if (classifyRenderedSource(src, docDir).kind === 'local') {
+        leftovers.add(src);
+      }
+    }
+    for (const ref of scanLocalRefs(replaced)) {
+      if (ref.kind !== 'file') {
+        continue;
+      }
+      const source = classifyRawDestination(ref.rawDest, docDir);
+      if (source.kind === 'local' && isAttachmentPath(source.filePath, docDir)) {
+        leftovers.add(ref.rawDest);
+      }
+    }
+    if (leftovers.size > 0) {
+      const shown = [...leftovers].slice(0, 3).join('、');
       throw new Error(
-        `存在未能自动上传的本地图片引用（可能是引用式图片语法）：${shown}。请改用 ![描述](image/文件名) 后重试`,
+        `存在未能自动上传的本地附件引用（可能是引用式语法）：${shown}。请改用 ![描述](image/文件名) 或 [文件名](file/文件名) 后重试`,
       );
     }
   }
   return { raw: replaced, replacements, uploaded, reused };
 }
 
-export async function cleanupUnreferencedImages(
+export async function cleanupUnreferencedAttachments(
   document: vscode.TextDocument,
   log: (message: string) => void,
 ): Promise<number> {
-  const imageDir = vscode.Uri.file(path.join(path.dirname(document.uri.fsPath), IMAGE_FOLDER));
-  let entries: [string, vscode.FileType][];
-  try {
-    entries = await vscode.workspace.fs.readDirectory(imageDir);
-  } catch {
-    return 0;
-  }
+  const docDir = path.dirname(document.uri.fsPath);
+  const folders: { name: string; imagesOnly: boolean }[] = [
+    { name: IMAGE_FOLDER, imagesOnly: true },
+    { name: FILE_FOLDER, imagesOnly: false },
+  ];
 
   let posts: vscode.Uri[];
   try {
@@ -412,7 +485,7 @@ export async function cleanupUnreferencedImages(
       }
     }
     const baseDir = path.dirname(post.fsPath);
-    for (const value of collectImageReferences(text)) {
+    for (const value of collectLocalReferences(text)) {
       const filePath = resolveReferencedPath(value, baseDir);
       if (filePath) {
         referenced.add(pathKey(filePath));
@@ -421,30 +494,41 @@ export async function cleanupUnreferencedImages(
   }
 
   let deleted = 0;
-  for (const [name, type] of entries) {
-    if (!(type & vscode.FileType.File)) {
-      continue;
-    }
-    const extension = path.extname(name).slice(1).toLowerCase();
-    if (!IMAGE_MIME_BY_EXTENSION[extension]) {
-      continue;
-    }
-    const target = vscode.Uri.joinPath(imageDir, name);
-    if (referenced.has(pathKey(target.fsPath))) {
-      continue;
-    }
+  for (const folder of folders) {
+    const folderUri = vscode.Uri.file(path.join(docDir, folder.name));
+    let entries: [string, vscode.FileType][];
     try {
-      await vscode.workspace.fs.delete(target, { useTrash: true, recursive: false });
-      deleted += 1;
-      log(`已清理未引用图片：${IMAGE_FOLDER}/${name}`);
-    } catch (error) {
-      log(`删除未引用图片失败：${IMAGE_FOLDER}/${name}（${describeError(error)}）`);
+      entries = await vscode.workspace.fs.readDirectory(folderUri);
+    } catch {
+      continue;
+    }
+    for (const [name, type] of entries) {
+      if (!(type & vscode.FileType.File)) {
+        continue;
+      }
+      if (folder.imagesOnly) {
+        const extension = path.extname(name).slice(1).toLowerCase();
+        if (!IMAGE_MIME_BY_EXTENSION[extension]) {
+          continue;
+        }
+      }
+      const target = vscode.Uri.joinPath(folderUri, name);
+      if (referenced.has(pathKey(target.fsPath))) {
+        continue;
+      }
+      try {
+        await vscode.workspace.fs.delete(target, { useTrash: true, recursive: false });
+        deleted += 1;
+        log(`已清理未引用文件：${folder.name}/${name}`);
+      } catch (error) {
+        log(`删除未引用文件失败：${folder.name}/${name}（${describeError(error)}）`);
+      }
     }
   }
   return deleted;
 }
 
-export async function rewriteLocalImageLinks(
+export async function rewriteLocalAttachmentLinks(
   document: vscode.TextDocument,
   replacements: Map<string, string>,
 ): Promise<number> {
@@ -459,7 +543,7 @@ export async function rewriteLocalImageLinks(
     } catch {
       return 0;
     }
-    const refs = scanImageLinks(parsed.body).filter((ref) => replacements.has(ref.rawDest));
+    const refs = scanLocalRefs(parsed.body).filter((ref) => replacements.has(ref.rawDest));
     if (refs.length === 0) {
       return 0;
     }
@@ -481,7 +565,16 @@ export async function rewriteLocalImageLinks(
   throw new Error('无法写入本地文件（文件可能被占用或存在并发编辑）');
 }
 
-function rebuildRaw(raw: string, refs: ImageLinkRef[], replacements: Map<string, string>): string {
+export function isAttachmentPath(filePath: string, docDir: string): boolean {
+  const relative = path.relative(docDir, filePath);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return false;
+  }
+  const first = relative.split(path.sep)[0].toLowerCase();
+  return first === IMAGE_FOLDER || first === FILE_FOLDER;
+}
+
+function rebuildRaw(raw: string, refs: LocalRef[], replacements: Map<string, string>): string {
   if (replacements.size === 0) {
     return raw;
   }
@@ -498,9 +591,9 @@ function rebuildRaw(raw: string, refs: ImageLinkRef[], replacements: Map<string,
   return result + raw.slice(cursor);
 }
 
-function parseInlineImage(text: string, start: number): ParsedImage | undefined {
+function parseInlineLink(text: string, bracketStart: number): ParsedLink | undefined {
   const total = text.length;
-  let index = start + 2;
+  let index = bracketStart + 1;
   let depth = 0;
   for (; index < total; index += 1) {
     const char = text[index];
@@ -625,9 +718,9 @@ function findBacktickRun(text: string, from: number, length: number): number {
   return -1;
 }
 
-function collectImageReferences(text: string): string[] {
+function collectLocalReferences(text: string): string[] {
   const refs: string[] = [];
-  for (const ref of scanImageLinks(text)) {
+  for (const ref of scanLocalRefs(text)) {
     refs.push(ref.rawDest);
   }
   refs.push(...collectImageSources(text));

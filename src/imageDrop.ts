@@ -1,10 +1,11 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
+  IMAGE_FOLDER,
   IMAGE_MIME_BY_EXTENSION,
   MAX_IMAGE_BYTES,
-  encodeImageDestination,
-  saveImageIntoPostFolder,
+  encodeDestination,
+  saveIntoPostFolder,
 } from './localImages';
 import { isPostFile } from './postFile';
 
@@ -101,9 +102,9 @@ export class ShuiyuanImageDropProvider implements vscode.DocumentDropEditProvide
       }
       try {
         const sourcePath = candidate.uri?.scheme === 'file' ? candidate.uri.fsPath : undefined;
-        const inserted = await saveImageIntoPostFolder(bytes, name, document.uri, sourcePath);
+        const inserted = await saveIntoPostFolder(bytes, name, document.uri, IMAGE_FOLDER, sourcePath);
         const alt = inserted.fileName.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '');
-        links.push(`![${alt}](${encodeImageDestination(inserted.relativePath)})`);
+        links.push(`![${alt}](${encodeDestination(inserted.relativePath)})`);
       } catch (error) {
         problems.push(`${name}：${error instanceof Error ? error.message : String(error)}`);
       }

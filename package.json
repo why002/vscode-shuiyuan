@@ -192,6 +192,11 @@
         }
       },
       {
+        "command": "shuiyuan.insertFile",
+        "title": "插入文件…",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.selectCategory",
         "title": "选择分类",
         "category": "水源"
@@ -210,6 +215,16 @@
         "command": "shuiyuan.statusMenu",
         "title": "状态栏菜单",
         "category": "水源"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "shuiyuan.insertMenu",
+        "label": "插入",
+        "icon": {
+          "light": "resources/icons/light/insert.svg",
+          "dark": "resources/icons/dark/insert.svg"
+        }
       }
     ],
     "menus": {
@@ -240,6 +255,10 @@
         },
         {
           "command": "shuiyuan.uploadImage",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.insertFile",
           "when": "shuiyuan.isPostFile"
         },
         {
@@ -278,14 +297,23 @@
           "group": "navigation@11"
         },
         {
-          "command": "shuiyuan.insertEmoji",
+          "submenu": "shuiyuan.insertMenu",
           "when": "shuiyuan.isPostFile",
           "group": "navigation@12"
-        },
+        }
+      ],
+      "shuiyuan.insertMenu": [
         {
           "command": "shuiyuan.uploadImage",
-          "when": "shuiyuan.isPostFile",
-          "group": "navigation@13"
+          "group": "1"
+        },
+        {
+          "command": "shuiyuan.insertFile",
+          "group": "2"
+        },
+        {
+          "command": "shuiyuan.insertEmoji",
+          "group": "3"
         }
       ],
       "editor/context": [
@@ -305,19 +333,24 @@
           "group": "shuiyuan@2"
         },
         {
-          "command": "shuiyuan.insertEmoji",
+          "command": "shuiyuan.uploadImage",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@3"
         },
         {
-          "command": "shuiyuan.uploadImage",
+          "command": "shuiyuan.insertFile",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@4"
         },
         {
-          "command": "shuiyuan.openInBrowser",
+          "command": "shuiyuan.insertEmoji",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@5"
+        },
+        {
+          "command": "shuiyuan.openInBrowser",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@6"
         }
       ],
       "explorer/context": [

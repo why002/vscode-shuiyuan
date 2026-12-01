@@ -5,7 +5,7 @@ import { AuthService, ensureLoggedIn } from './auth';
 import { getDefaultCategory, getSiteUrl } from './config';
 import { showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
-import { cleanupUnreferencedImages, prepareImagesForPublish, rewriteLocalImageLinks } from './localImages';
+import { cleanupUnreferencedAttachments, prepareAttachmentsForPublish, rewriteLocalAttachmentLinks } from './localImages';
 import { resolveDocument } from './postFile';
 import { PublishDialog, PublishFormValues } from './publishDialog';
 import { deleteTempDraft, isTempDraft } from './tempDrafts';
@@ -123,7 +123,7 @@ export class Publisher {
     }
     const body = parsed.body.replace(/\r\n/g, '\n');
     const tempDraft = isTempDraft(this.context, document.uri);
-    const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
+    const prepared = await prepareAttachmentsForPublish(document, body, this.api, this.context.workspaceState, this.log);
     const raw = prepared.raw.trimEnd();
     if (!raw.trim()) {
       throw new Error('正文为空，无法发布');
@@ -239,7 +239,7 @@ export class Publisher {
         return;
       }
       const tempDraft = isTempDraft(this.context, document.uri);
-      const prepared = await prepareImagesForPublish(document, body, this.api, this.context.workspaceState, this.log);
+      const prepared = await prepareAttachmentsForPublish(document, body, this.api, this.context.workspaceState, this.log);
       const raw = prepared.raw.trimEnd();
       if (!raw.trim()) {
         await vscode.window.showErrorMessage('正文为空，无法发布');
@@ -347,15 +347,15 @@ export class Publisher {
       return;
     }
     try {
-      const count = await rewriteLocalImageLinks(document, replacements);
+      const count = await rewriteLocalAttachmentLinks(document, replacements);
       if (count > 0) {
-        this.log(`已将 ${count} 处本地图片链接改写为 upload://`);
+        this.log(`已将 ${count} 处本地图片/文件链接改写为 upload://`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.log(`改写本地图片链接失败：${message}`);
+      this.log(`改写本地图片/文件链接失败：${message}`);
       await vscode.window.showErrorMessage(
-        `已提交，但无法改写本地图片链接：${message}。可稍后再次发布/更新，已上传的图片不会重复上传。`,
+        `已提交，但无法改写本地图片/文件链接：${message}。可稍后再次发布/更新，已上传的图片与文件不会重复上传。`,
       );
     }
   }
@@ -365,13 +365,13 @@ export class Publisher {
       return;
     }
     try {
-      const count = await cleanupUnreferencedImages(document, this.log);
+      const count = await cleanupUnreferencedAttachments(document, this.log);
       if (count > 0) {
-        this.log(`已清理 ${count} 张未被引用的图片（移入回收站）`);
+        this.log(`已清理 ${count} 个未被引用的图片/文件（移入回收站）`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.log(`清理未被引用的图片失败：${message}`);
+      this.log(`清理未被引用的图片/文件失败：${message}`);
     }
   }
 
