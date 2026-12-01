@@ -5,7 +5,8 @@ import { DiscourseApi } from './api';
 import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
-import { ImageUploadCache, classifyRenderedSource } from './localImages';
+import { ImageSource, ImageUploadCache, classifyRenderedSource } from './localImages';
+import { RemoteImageCache } from './remoteImages';
 import { renderGraphvizBlocks } from './graphviz';
 import { collectImageSources, renderPostMarkdown } from './markdown';
 import { isPostFile, resolveDocument } from './postFile';
@@ -24,6 +25,8 @@ export class PreviewManager implements vscode.Disposable {
   private roots: vscode.Uri[] = [];
   private rootsKey = '';
   private builtSite?: string;
+  private remoteImages?: RemoteImageCache;
+  private imageRetryAt = new Map<string, number>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -31,6 +34,11 @@ export class PreviewManager implements vscode.Disposable {
     private readonly auth: AuthService,
     private readonly log: (message: string) => void,
   ) {}
+
+  private get imageCache(): RemoteImageCache {
+    this.remoteImages ??= new RemoteImageCache(this.context);
+    return this.remoteImages;
+  }
 
   resetEmojiCache(): void {
     this.emojiMap = new Map();
@@ -228,6 +236,7 @@ export class PreviewManager implements vscode.Disposable {
   private defaultRoots(): vscode.Uri[] {
     return [
       vscode.Uri.joinPath(this.context.extensionUri, 'media'),
+      this.imageCache.root(),
       ...(vscode.workspace.workspaceFolders?.map((folder) => folder.uri) ?? []),
     ];
   }
@@ -275,20 +284,31 @@ export class PreviewManager implements vscode.Disposable {
     const mapped = new Map<string, string>();
     for (const src of new Set(collectImageSources(body))) {
       const source = classifyRenderedSource(src, docDir);
-      const filePath =
+      const localPath =
         source.kind === 'local'
           ? source.filePath
           : source.kind === 'upload'
             ? localUploads.get(source.shortUrl)
             : undefined;
-      if (!filePath || !this.roots.some((root) => isUnderPath(filePath, root.fsPath))) {
+      if (localPath && this.roots.some((root) => isUnderPath(localPath, root.fsPath))) {
+        const uri = vscode.Uri.file(localPath);
+        if (await fileExists(uri)) {
+          mapped.set(src, webview.asWebviewUri(uri).toString());
+          continue;
+        }
+      }
+      // 本地副本缺失（发布后已清理）或直接引用站点 uploads 链接时，经扩展宿主带凭据下载
+      const remote = siteUploadUrl(src, source, siteUrl);
+      if (!remote || (this.imageRetryAt.get(remote) ?? 0) > Date.now()) {
         continue;
       }
-      const uri = vscode.Uri.file(filePath);
-      if (!(await fileExists(uri))) {
-        continue;
+      try {
+        const file = await this.imageCache.resolve(this.api, remote);
+        mapped.set(src, webview.asWebviewUri(file).toString());
+      } catch (error) {
+        this.imageRetryAt.set(remote, Date.now() + 60_000);
+        this.log(`预览图片下载失败：${remote}（${error instanceof Error ? error.message : String(error)}）`);
       }
-      mapped.set(src, webview.asWebviewUri(uri).toString());
     }
     if (mapped.size === 0) {
       return undefined;
@@ -363,6 +383,37 @@ export class PreviewManager implements vscode.Disposable {
     this.panel?.dispose();
     this.clearPanel();
   }
+}
+
+function siteUploadUrl(src: string, source: ImageSource, siteUrl: string): string | undefined {
+  if (source.kind === 'upload') {
+    const short = source.shortUrl.replace(/^upload:\/\//, '');
+    if (!short) {
+      return undefined;
+    }
+    try {
+      return new URL(`${siteUrl}/uploads/short-url/${short}`).toString();
+    } catch {
+      return undefined;
+    }
+  }
+  const value = src.trim();
+  if (!/^https?:\/\//i.test(value) && !value.startsWith('//')) {
+    return undefined;
+  }
+  let url: URL;
+  try {
+    url = new URL(value.startsWith('//') ? `https:${value}` : value);
+    if (url.origin !== new URL(siteUrl).origin) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  if (!url.pathname.startsWith('/uploads/') && !url.pathname.startsWith('/secure-uploads/')) {
+    return undefined;
+  }
+  return url.toString();
 }
 
 function escapeHtml(value: string): string {

@@ -19,6 +19,7 @@ interface TopicMetaSnapshot {
 export class Publisher {
   private dialog?: PublishDialog;
   private replySubmitting = false;
+  private replyPublishedHandler?: (topicId: number, postNumber?: number) => void;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -26,6 +27,10 @@ export class Publisher {
     private readonly api: DiscourseApi,
     private readonly log: (message: string) => void,
   ) {}
+
+  setReplyPublishedHandler(handler: (topicId: number, postNumber?: number) => void): void {
+    this.replyPublishedHandler = handler;
+  }
 
   async publish(arg?: unknown): Promise<void> {
     const document = await resolveDocument(arg);
@@ -242,10 +247,11 @@ export class Publisher {
       }
 
       const postId = toPositiveInt(parsed.data.post_id);
+      const replyToPostNumber = toPositiveInt(parsed.data.reply_to_post_number);
       if (!postId) {
         const created = await vscode.window.withProgress(
           { location: vscode.ProgressLocation.Notification, title: '正在发布回复…' },
-          () => this.api.createReply({ topicId: replyTo, raw }),
+          () => this.api.createReply({ topicId: replyTo, raw, replyToPostNumber }),
         );
 
         if (tempDraft) {
@@ -258,6 +264,7 @@ export class Publisher {
 
         this.log(`已发布回复 topic=${replyTo} post=${created.postId}`);
         void this.notify('回复已发布', created.url);
+        this.replyPublishedHandler?.(replyTo, created.postNumber);
         return;
       }
 
@@ -278,6 +285,7 @@ export class Publisher {
           : `${getSiteUrl()}/t/${replyTo}`;
       this.log(`已更新回复 topic=${replyTo} post=${postId}`);
       void this.notify('回复已更新', url);
+      this.replyPublishedHandler?.(replyTo);
     } catch (error) {
       await showApiError(error, this.auth, this.log);
     } finally {

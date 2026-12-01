@@ -34,6 +34,7 @@ export interface CreatedTopic {
 export interface CreatedReply {
   postId: number;
   topicId: number;
+  postNumber?: number;
   url: string;
 }
 
@@ -43,6 +44,27 @@ export interface TopicMeta {
   categoryId?: number;
   tags: string[];
   firstPost: { id: number; raw?: string };
+}
+
+export interface TopicPost {
+  id: number;
+  postNumber: number;
+  username: string;
+  name?: string;
+  avatarTemplate?: string;
+  createdAt?: string;
+  cooked: string;
+  likeCount: number;
+}
+
+export interface TopicPage {
+  topicId: number;
+  title: string;
+  slug?: string;
+  categoryId?: number;
+  tags: string[];
+  postsCount: number;
+  posts: TopicPost[];
 }
 
 export interface MyTopic {
@@ -248,7 +270,11 @@ export class DiscourseApi {
     };
   }
 
-  async createReply(input: { topicId: number; raw: string }): Promise<CreatedReply> {
+  async createReply(input: { topicId: number; raw: string; replyToPostNumber?: number }): Promise<CreatedReply> {
+    const payload: Record<string, unknown> = { topic_id: input.topicId, raw: input.raw };
+    if (input.replyToPostNumber) {
+      payload.reply_to_post_number = input.replyToPostNumber;
+    }
     const data = await this.request<{
       id?: number;
       topic_id?: number;
@@ -256,7 +282,7 @@ export class DiscourseApi {
       post_number?: number;
     }>('/posts.json', {
       method: 'POST',
-      json: { topic_id: input.topicId, raw: input.raw },
+      json: payload,
     });
     const postId = Number(data?.id);
     if (!postId) {
@@ -269,6 +295,7 @@ export class DiscourseApi {
     return {
       postId,
       topicId,
+      postNumber: Number.isFinite(postNumber) && postNumber > 0 ? postNumber : undefined,
       url: Number.isFinite(postNumber) && postNumber > 0 ? `${base}/${postNumber}` : base,
     };
   }
@@ -327,6 +354,59 @@ export class DiscourseApi {
     };
   }
 
+  async getTopicPage(topicId: number, page = 1): Promise<TopicPage> {
+    const data = await this.request<{
+      id?: number;
+      title?: string;
+      slug?: string;
+      category_id?: number;
+      tags?: string[];
+      posts_count?: number;
+      post_stream?: {
+        posts?: Array<{
+          id?: number;
+          post_number?: number;
+          username?: string;
+          name?: string;
+          avatar_template?: string;
+          created_at?: string;
+          cooked?: string;
+          like_count?: number;
+        }>;
+      };
+    }>(`/t/${topicId}.json?page=${page}`);
+
+    const posts: TopicPost[] = [];
+    for (const post of data?.post_stream?.posts ?? []) {
+      const id = Number(post?.id);
+      const postNumber = Number(post?.post_number);
+      const cooked = typeof post?.cooked === 'string' ? post.cooked : '';
+      if (!id || !postNumber || !cooked) {
+        continue;
+      }
+      posts.push({
+        id,
+        postNumber,
+        username: String(post.username ?? ''),
+        name: typeof post.name === 'string' ? post.name : undefined,
+        avatarTemplate: typeof post.avatar_template === 'string' ? post.avatar_template : undefined,
+        createdAt: typeof post.created_at === 'string' ? post.created_at : undefined,
+        cooked,
+        likeCount: Number(post.like_count) || 0,
+      });
+    }
+
+    return {
+      topicId: Number(data?.id) || topicId,
+      title: String(data?.title ?? '').trim() || `主题 ${topicId}`,
+      slug: typeof data?.slug === 'string' ? data.slug : undefined,
+      categoryId: Number(data?.category_id) || undefined,
+      tags: Array.isArray(data?.tags) ? data.tags.map(String) : [],
+      postsCount: Number(data?.posts_count) || posts.length,
+      posts,
+    };
+  }
+
   async getPost(postId: number): Promise<{ topic_id?: number; raw?: string }> {
     return this.request<{ topic_id?: number; raw?: string }>(`/posts/${postId}.json`);
   }
@@ -367,6 +447,36 @@ export class DiscourseApi {
       return { shortUrl: String(data.url) };
     }
     throw new ApiError(0, [], '上传成功但未返回图片链接');
+  }
+
+  async fetchUpload(url: string): Promise<{ bytes: Uint8Array; mime: string }> {
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      throw new ApiError(0, [], '图片地址无效');
+    }
+    if (
+      target.origin !== new URL(this.site).origin ||
+      (!target.pathname.startsWith('/uploads/') && !target.pathname.startsWith('/secure-uploads/'))
+    ) {
+      throw new ApiError(0, [], '仅支持下载水源站点的上传图片');
+    }
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { Accept: 'image/*', 'User-Agent': USER_AGENT, ...this.auth.headers() },
+      });
+    } catch (error) {
+      throw new ApiError(0, [], `图片下载失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (!response.ok) {
+      throw new ApiError(response.status, [], `图片下载失败（HTTP ${response.status}）`);
+    }
+    return {
+      bytes: new Uint8Array(await response.arrayBuffer()),
+      mime: response.headers.get('content-type') || '',
+    };
   }
 
   async revokeKey(): Promise<void> {

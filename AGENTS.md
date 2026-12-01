@@ -41,12 +41,13 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/api.ts`：Discourse API 封装、分类/emoji 缓存（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）、错误归一化
 - `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；回复草稿直接发布）
 - `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿；「临时回复主题…」直接创建临时草稿
-- `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
+- `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；草稿以 `file:` URI 打开（`globalStorageUri` 是 `vscode-userdata:`，直接打开会导致帖子功能不识别）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
+- `src/topicReader.ts` + `media/topicReader.css/js`：内置主题浏览 Webview（「浏览水源主题…」），用 `/t/{id}.json?page=N` 拉取 cooked HTML 与楼层信息，复用预览样式与 MathJax；底部固定栏的「回复主题」按钮创建整帖回复草稿，每层帖子的「回复」按钮创建该楼层回复草稿（frontmatter 写入 `reply_to_post_number`），回复草稿在阅读器对侧的编辑器组打开（保留阅读器可见），发布回复成功后若阅读器正显示该主题会自动刷新并定位到新楼层；阅读器可见时每 30 秒自动刷新当前视口内楼层所在的页（滚动时也会触发，每页 25 秒节流，内容变化才重绘并保持滚动位置），之前已翻到底时自动补上新增页；滚动到底部自动加载下一页，滚动到顶部自动加载上一页（跳到中间页后也会按需补齐两端，预置内容时保持滚动位置），支持分页加载、按楼层号跳转与一键跳到最后一楼（按首页楼层数估算每页大小换算页码，删除楼层造成的偏移会向后补页）与跳转浏览器。站点启用 secure uploads，`/secure-uploads/`（以及重定向到它的 `/uploads/short-url/`）图片在 Webview 中无登录 Cookie 无法直接加载，楼层图片由 Webview 按需（IntersectionObserver）请求扩展宿主用 API Key 下载，按 URL 的 sha256 缓存到扩展全局存储 `topic-images/`（`src/remoteImages.ts` 共用缓存）后用 `asWebviewUri` 回填；下载串行限速以避开约 60 次/分钟的限流
 - `src/topicLink.ts`：主题链接/ID 解析（`/t/`、`/posts/` 与纯数字）
 - `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id 查找本地文件
-- `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）
+- `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）；`upload://` 本地副本缺失（发布后已清理）或正文直接引用站点 uploads 链接时，预览经扩展宿主带 API Key 下载并缓存到 `topic-images/` 后显示（失败按 60 秒退避，不打断预览）
 - `src/graphviz.ts` + `media/graphviz/`：`[graphviz]` 图表的本地渲染，按需加载 viz.js 2.1.2（Graphviz 2.40.1 引擎，MIT/EPL，见 `media/graphviz/LICENSE`）在扩展宿主中把 DOT 渲染为 SVG
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`graphviz`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
@@ -57,6 +58,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
+- `src/remoteImages.ts`：站点 uploads / secure uploads 图片的共享磁盘缓存（全局存储 `topic-images/`，按 URL 的 sha256 命名），主题浏览按需下载与预览回退共用
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
 - `test-workspace/水源/示例主题.shuiyuan`、`test-workspace/水源/公式对照.shuiyuan`：F5 调试与预览回归样例（后者覆盖 LaTeX 公式写法）
 - `scripts/preview-check.mjs` + `scripts/preview-check/`：预览对照回归，样本集 + 站点引擎快照 + 残留差异对比；站点升级后重新采集快照并运行 `npm run preview:check`，即可发现 BBCode 支持变化
@@ -77,12 +79,13 @@ url: https://shuiyuan.sjtu.edu.cn/t/12345
 
 没有 frontmatter 的 `.shuiyuan` 草稿也可直接发布，发布时会自动补全。
 
-回复草稿由「回复主题…」创建，用 `reply_to` 标记目标主题；发布后写回回复的 `post_id` 与链接，再次发布即更新该回复（不写 `topic_id`，避免与主题文件的本地去重混淆）：
+回复草稿由「回复主题…」或主题浏览页创建，用 `reply_to` 标记目标主题；发布后写回回复的 `post_id` 与链接，再次发布即更新该回复（不写 `topic_id`，避免与主题文件的本地去重混淆）。回复指定楼层时额外写入 `reply_to_post_number`，发布时作为 `POST /posts.json` 的 `reply_to_post_number` 参数，站点显示为对楼层的回复：
 
 ```yaml
 ---
 topic_title: 主题帖标题   # 目标主题帖标题（回复时自动写入第一行）
 reply_to: 12345        # 目标主题 ID
+reply_to_post_number: 12  # 仅楼层回复：目标楼层（主题浏览页点击某层的「回复」时写入）
 post_id: 67890         # 发布后自动写入（回复的帖子 ID）
 url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 ---
@@ -99,7 +102,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 
 ## 已知限制与 Roadmap
 
-- 回帖已支持（主题级回复）：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`；暂不支持指定回复某一楼层。
+- 回帖已支持：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`。主题浏览页每层楼层的「回复」支持回复指定楼层（`reply_to_post_number`）；「回复主题…」命令仍为整帖回复。暂不支持引用（quote）某一楼层。
 - 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。`[graphviz]` 用随扩展附带的 viz.js（Graphviz 2.40.1）在扩展宿主渲染为 SVG，仅在正文出现图表时加载引擎，渲染失败显示错误与源码；站点 Graphviz 与本地版本不同，输出可能有细微差异。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
 - Discourse Math 公式支持 `$…$`、`\(…\)`（行内，不能换行）与 `$$…$$`（独占一行或 `$$` 单独成行）、`\[…\]`（块级），行内 `$` 采用与站点插件相同的边界启发式（空格/标点/中文标点旁才生效，`20$`、`$5 and $6` 不渲染），frontmatter、代码块、行内代码、`[code]` 与转义 `\$` 内不解析；`[math]` BBCode 与 ASCIIMath `%…%` 站点不支持，预览同样不处理。预览用随扩展附带的 MathJax 4.1.3（与站点同版本，HTML/CHTML 输出，字体随扩展离线附带）在 Webview 内渲染，渲染方式与站点插件一致（`startup.typeset: false`，隐藏原文后 typeset `\(…\)`/`\[…\]` 包裹的包装元素），排版基本一致，语法错误按 MathJax 默认样式以红字显示。编辑器内 LaTeX 补全仅在公式区域内触发。
 - BBCode 补全已支持（输入 `[` 触发开标签片段、输入 `[/` 列出闭合标签，与预览支持范围一致；`[quote ai]`/`[details=标题 ai]` 提供 AI 标记片段）；emoji 短码补全已支持（输入 `:` 触发，候选详情显示表情图片，需登录）；HTML 行内标签补全已支持（输入 `<` 触发开标签、输入 `</` 列出闭合标签），预览中的 `mark`/`ins`/`del`/`kbd`/`big`/`small`/`sup`/`sub` 等标签样式已对齐 Discourse 官方 `.cooked` 规则。

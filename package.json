@@ -162,6 +162,11 @@
         "category": "水源"
       },
       {
+        "command": "shuiyuan.browseTopic",
+        "title": "浏览水源主题…",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.uploadImage",
         "title": "插入图片",
         "category": "水源",

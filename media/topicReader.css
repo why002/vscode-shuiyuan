@@ -1,0 +1,161 @@
+.reader-header {
+  max-width: 720px;
+  margin: 0 auto 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.reader-title {
+  margin: 0 0 4px;
+  font-size: 1.5157em;
+  line-height: 1.3195;
+}
+
+.reader-meta {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.reader-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.reader-post {
+  padding: 14px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.reader-post-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 auto 6px;
+}
+
+.reader-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.reader-avatar-empty {
+  display: inline-block;
+  background: var(--mention-bg);
+}
+
+.reader-post-author {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-post-author strong {
+  font-size: 0.95em;
+}
+
+.reader-post-meta {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+.reader-footer {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 18px 0 48px;
+  text-align: center;
+}
+
+.reader-status {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.reader-button {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 3px 12px;
+  border-radius: 3px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  color: var(--vscode-button-secondaryForeground, var(--fg));
+  background: var(--vscode-button-secondaryBackground, var(--code-bg));
+  cursor: pointer;
+}
+
+.reader-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--mention-bg));
+}
+
+.reader-button.primary {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.reader-button.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.reader-button.small {
+  font-size: 12px;
+  padding: 1px 8px;
+}
+
+.reader-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+body {
+  padding-bottom: 96px;
+}
+
+.reader-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+.reader-bar-separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.reader-input {
+  width: 88px;
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  color: var(--vscode-input-foreground, var(--fg));
+  background: var(--vscode-input-background, var(--code-bg));
+  border: 1px solid var(--vscode-input-border, var(--border));
+  border-radius: 3px;
+}
+
+.reader-post-jump {
+  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.2));
+  transition: background 0.6s ease;
+}
+
+.cooked img[data-secure-src] {
+  background: var(--code-bg);
+}
+
+.cooked img.secure-image-failed {
+  opacity: 0.5;
+}

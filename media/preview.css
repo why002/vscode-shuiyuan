@@ -281,12 +281,50 @@ body.vscode-high-contrast-light {
 }
 
 .cooked .lightbox-wrapper {
-  display: block;
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
   margin: 0 0 1em;
 }
 
 .cooked .lightbox-wrapper img {
   display: block;
+}
+
+.cooked .lightbox-wrapper .meta {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 2px 6px;
+  font-size: 0.75em;
+  line-height: 1.4;
+  color: #f8f8f8;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.cooked .lightbox-wrapper .meta svg {
+  width: 1em;
+  height: 1em;
+  flex: 0 0 auto;
+  fill: currentColor;
+}
+
+.cooked .lightbox-wrapper .meta .filename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cooked .lightbox-wrapper .meta .informations {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+  opacity: 0.85;
 }
 
 .cooked hr {

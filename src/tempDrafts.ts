@@ -38,6 +38,8 @@ export async function createTempReplyFile(
   context: vscode.ExtensionContext,
   topicId: number,
   topicTitle: string,
+  replyToPostNumber?: number,
+  viewColumn?: vscode.ViewColumn,
 ): Promise<vscode.TextDocument> {
   const title = topicTitle.trim();
   const data: Record<string, unknown> = {};
@@ -45,13 +47,19 @@ export async function createTempReplyFile(
     data.topic_title = title;
   }
   data.reply_to = topicId;
-  return createTempDraftFile(context, `${title || `主题-${topicId}`}-回复`, buildFrontmatter(data));
+  if (replyToPostNumber) {
+    data.reply_to_post_number = replyToPostNumber;
+  }
+  const base = title || `主题-${topicId}`;
+  const suffix = replyToPostNumber ? `-回复-${replyToPostNumber}楼` : '-回复';
+  return createTempDraftFile(context, `${base}${suffix}`, buildFrontmatter(data), viewColumn);
 }
 
 async function createTempDraftFile(
   context: vscode.ExtensionContext,
   fileName: string,
   content: string,
+  viewColumn?: vscode.ViewColumn,
 ): Promise<vscode.TextDocument> {
   const draftDir = vscode.Uri.joinPath(
     tempRoot(context),
@@ -62,7 +70,7 @@ async function createTempDraftFile(
   await vscode.workspace.fs.writeFile(fileUri, new TextEncoder().encode(content));
 
   const document = await vscode.workspace.openTextDocument(fileUri);
-  const editor = await vscode.window.showTextDocument(document);
+  const editor = await vscode.window.showTextDocument(document, { viewColumn, preview: false });
   const end = document.lineAt(document.lineCount - 1).range.end;
   editor.selection = new vscode.Selection(end, end);
   return document;

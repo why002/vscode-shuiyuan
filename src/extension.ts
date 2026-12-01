@@ -16,6 +16,7 @@ import { Puller } from './pull';
 import { replyToTopicCommand, tempReplyToTopicCommand } from './reply';
 import { StatusBar } from './statusBar';
 import { createTempTopicFile } from './tempDrafts';
+import { TopicReader } from './topicReader';
 import { insertImageCommand } from './upload';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -58,6 +59,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const publisher = new Publisher(context, auth, api, log);
   const puller = new Puller(context, auth, api, log);
   const preview = new PreviewManager(context, api, auth, log);
+  const topicReader = new TopicReader(context, auth, api, log);
+  publisher.setReplyPublishedHandler((topicId, postNumber) => {
+    void topicReader.onReplyPublished(topicId, postNumber);
+  });
 
   const statusBar = new StatusBar();
   statusBar.update(auth.state());
@@ -109,6 +114,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
+    vscode.commands.registerCommand('shuiyuan.browseTopic', () => topicReader.show()),
     vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
@@ -149,6 +155,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await refreshContext();
     }),
     preview,
+    topicReader,
   );
 
   await refreshContext();
@@ -292,6 +299,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
+    { label: '$(comment-discussion) 浏览水源主题…', action: 'shuiyuan.browseTopic' },
     { label: '$(symbol-namespace) 选择分类', action: 'shuiyuan.selectCategory' },
     { label: '$(book) BBCode 使用说明', action: 'shuiyuan.bbcodeHelp' },
     { label: '$(globe) 在浏览器打开主题', action: 'shuiyuan.openInBrowser' },
