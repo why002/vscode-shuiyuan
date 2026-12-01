@@ -54,8 +54,10 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
 - `src/latexCompletion.ts`：`.shuiyuan` 公式区域内输入 `\` 触发 LaTeX 命令补全（结构、希腊字母、运算符、大符号/函数、字体、间距、环境，候选带中文说明），输入 `$` 插入公式分隔符，`\begin{` / `\end{` 后触发环境名补全；frontmatter、代码块、行内代码与 `[code]` 内不触发
 - `syntaxes/shuiyuan-math.tmLanguage.json`：数学公式语法注入（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及 `$$`/`\[` 单独成行的多行块），作用在 `source.shuiyuan` 的 markdown 段落内
+- `syntaxes/shuiyuan-inline.tmLanguage.json`：行内覆盖注入，把 `~~…~~` 的 `markup.strikethrough` 改为自定义 scope（编辑器内不再渲染删除线、内容保持清晰可读；预览仍按站点样式渲染删除线）
 - `media/mathjax/`：随扩展附带的 MathJax 4.1.3（Apache-2.0，见 `media/mathjax/LICENSE`）`tex-mml-chtml.js`（TeX + MathML 输入、HTML/CHTML 输出，与站点默认一致）及 `fonts/mathjax-newcm-font/chtml/` 本地字体（woff2 与按需加载的 dynamic 字形分片，`loader.paths.fonts` / `chtml.fontURL` 指向本地，离线可用），预览 Webview 按站点插件同样的方式渲染 `span.math` / `div.math`（隐藏原文，用 `\(…\)` / `\[…\]` 包裹后 typeset）
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
+- `src/tagHighlight.ts`：`.shuiyuan` 内 BBCode 标签 `[…]` 与 HTML 标签 `<…>` 的嵌套彩虹高亮，标签连同空格参数整体着色，层级循环使用主题括号色 `editorBracketHighlight.foreground1-3`；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown `![…](…)`、`[img]…[/img]`）、链接（Markdown `[文字](链接)` 整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及多行块，边界规则与站点 Math 插件一致）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、围栏代码块、行内代码与 `[code]` 内容跳过；`package.json` 的 `configurationDefaults` 为该语言关闭了原生括号对着色，避免与装饰颜色冲突
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `src/remoteImages.ts`：站点 uploads / secure uploads 图片的共享磁盘缓存（全局存储 `topic-images/`，按 URL 的 sha256 命名），主题浏览按需下载与预览回退共用

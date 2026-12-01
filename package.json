@@ -78,6 +78,13 @@
         "injectTo": [
           "source.shuiyuan"
         ]
+      },
+      {
+        "scopeName": "markdown.inline.shuiyuan",
+        "path": "./syntaxes/shuiyuan-inline.tmLanguage.json",
+        "injectTo": [
+          "source.shuiyuan"
+        ]
       }
     ],
     "commands": [
@@ -321,6 +328,7 @@
     "configurationDefaults": {
       "[shuiyuan]": {
         "editor.wordWrap": "on",
+        "editor.bracketPairColorization.enabled": false,
         "editor.quickSuggestions": {
           "comments": "off",
           "strings": "off",

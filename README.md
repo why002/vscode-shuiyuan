@@ -10,6 +10,7 @@
 - **emoji 补全**：在 `.shuiyuan` 中输入 `:` 触发短码补全（含 `:smile:` 等旧短码别名），选中后插入 `:短码:`；候选项详情中显示对应表情图片，需登录后使用。
 - **BBCode 补全**：输入 `[` 触发块级（`[quote]`、`[details=标题]`、`[spoiler]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap=名字]`、`[date=日期]`、`[date-range=范围]`）与行内（`[b]`、`[i]`、`[u]`、`[s]`、`[small]`、`[color=颜色]`、`[size=字号]`、`[code]`、`[url=链接]`、`[email]`、`[img]`）标签，输入 `[/` 列出闭合标签；`[poll]`、`[grid]` 支持参数补全（`type=`、`results=`、`chartType=`、`mode=` 等），候选项详情面板显示用法说明；插入开标签时自动补上闭合标签，光标停在中间。
 - **HTML 补全**：输入 `<` 触发 HTML 行内标签补全（`mark`、`del`、`ins`、`kbd`、`sup`、`sub`、`big`、`small`、`abbr`、`b`、`strong`、`i`、`em`、`s`、`strike`、`code`），插入开标签时自动带上闭合标签、光标停在中间；输入 `</` 列出闭合标签。frontmatter、代码块与行内代码内不触发。
+- **标签彩虹高亮**：BBCode 标签 `[…]`（含参数的，如 `[quote=…]`、`[details=标题 ai]`）与 HTML 标签 `<…>`（含属性）连同括号整体着色，颜色取编辑器主题的括号配色（`editorBracketHighlight.foreground1–3`），按标签嵌套层级循环换色；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown `![…](…)`、`[img]…[/img]`）、链接（Markdown `[文字](链接)` 整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`，含多行块）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、代码块、行内代码与 `[code]` 内容不参与。编辑器内 `~~删除线~~` 不渲染删除线（内容保持清晰可读），预览仍按站点样式显示。
 - **BBCode 使用说明**：运行「水源: BBCode 使用说明」（命令面板或状态栏菜单）打开内置参考页，列出全部支持的标签、`poll`/`grid` 参数表与示例；补全详情面板中的链接可一键打开。
 - **浏览器授权登录**：使用 Discourse 设备码授权流程，无需手动复制 API Key，登录信息保存在 VS Code SecretStorage。
 - **发布设置窗口**：发布/更新时弹出一个窗口，集中填写标题、分类、标签；标题默认用 frontmatter `title`、正文一级标题或文件名预填，确认后发布。

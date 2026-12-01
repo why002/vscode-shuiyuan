@@ -1,0 +1,11 @@
+{
+  "name": "水源帖子行内覆盖",
+  "scopeName": "markdown.inline.shuiyuan",
+  "injectionSelector": "L:source.shuiyuan - (comment, string, meta.embedded.block.frontmatter, markup.raw, markup.fenced_code.block.markdown, meta.embedded.math.shuiyuan, meta.embedded.block.math.shuiyuan)",
+  "patterns": [
+    {
+      "name": "markup.strike.shuiyuan",
+      "match": "(?<!\\\\)(~{2,})(?!(?<=\\w~~)_)((?:[^~]|(?!(?<![~\\\\])\\1(?!~))~)*+)(\\1)(?!(?<=_\\1)\\w)"
+    }
+  ]
+}

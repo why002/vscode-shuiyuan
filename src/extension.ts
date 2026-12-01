@@ -15,6 +15,7 @@ import { Publisher } from './publish';
 import { Puller } from './pull';
 import { replyToTopicCommand, tempReplyToTopicCommand } from './reply';
 import { StatusBar } from './statusBar';
+import { registerTagHighlight } from './tagHighlight';
 import { createTempTopicFile } from './tempDrafts';
 import { TopicReader } from './topicReader';
 import { insertImageCommand } from './upload';
@@ -77,6 +78,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     registerBbcodeCompletion(),
     registerHtmlCompletion(),
     registerLatexCompletion(),
+    registerTagHighlight(),
   );
 
   context.subscriptions.push(
