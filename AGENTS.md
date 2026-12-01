@@ -60,6 +60,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/bbcodeHelp.ts`：BBCode 使用说明页（`shuiyuan.bbcodeHelp`），复用预览渲染与样式列出标签与 `poll`/`grid` 参数表
 - `src/tagHighlight.ts`：`.shuiyuan` 内 BBCode 标签 `[…]` 与 HTML 标签 `<…>` 的嵌套彩虹高亮，标签连同空格参数整体着色，层级循环使用主题括号色 `editorBracketHighlight.foreground1-3`；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown `![…](…)`、`[img]…[/img]`）、链接（Markdown `[文字](链接)` 整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及多行块，边界规则与站点 Math 插件一致）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、围栏代码块、行内代码与 `[code]` 内容跳过；`package.json` 的 `configurationDefaults` 为该语言关闭了原生括号对着色，避免与装饰颜色冲突
 - `src/upload.ts`：插入图片到帖子同目录 `image/` 并插入相对链接（仅 `.shuiyuan`）
+- `src/imageDrop.ts`：往 `.shuiyuan` 编辑器里拖入图片文件时自动复制到 `image/` 并在拖放位置插入相对链接（`DocumentDropEditProvider`；支持从系统资源管理器拖入与从 VS Code 资源管理器拖拽，多张按拖入顺序插入；含非图片文件或非 png/jpg/jpeg/gif/webp 时不接管，交给 VS Code 默认行为；超过 25MB 的图片跳过并提示）
 - `src/localImages.ts`：本地图片扫描、复制去重、上传缓存、发布时上传替换与链接改写
 - `src/remoteImages.ts`：站点 uploads / secure uploads 图片的共享磁盘缓存（全局存储 `topic-images/`，按 URL 的 sha256 命名），主题浏览按需下载与预览回退共用
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮

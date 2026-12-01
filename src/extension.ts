@@ -8,6 +8,7 @@ import { EmojiPanel } from './emojiPanel';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { registerHtmlCompletion } from './htmlCompletion';
+import { ShuiyuanImageDropProvider } from './imageDrop';
 import { registerLatexCompletion } from './latexCompletion';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from './postFile';
@@ -81,6 +82,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     registerHtmlCompletion(),
     registerLatexCompletion(),
     registerTagHighlight(),
+    vscode.languages.registerDocumentDropEditProvider(
+      { language: 'shuiyuan' },
+      new ShuiyuanImageDropProvider(),
+    ),
   );
 
   context.subscriptions.push(

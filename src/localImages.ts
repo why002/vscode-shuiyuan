@@ -184,29 +184,37 @@ export function encodeImageDestination(relativePath: string): string {
 }
 
 export async function copyImageIntoPostFolder(source: vscode.Uri, documentUri: vscode.Uri): Promise<InsertedImage> {
+  const sourceBytes = await vscode.workspace.fs.readFile(source);
+  return saveImageIntoPostFolder(sourceBytes, path.basename(source.fsPath), documentUri, source.fsPath);
+}
+
+export async function saveImageIntoPostFolder(
+  bytes: Uint8Array,
+  fileName: string,
+  documentUri: vscode.Uri,
+  sourcePath?: string,
+): Promise<InsertedImage> {
   const docDir = path.dirname(documentUri.fsPath);
   const imageDir = vscode.Uri.file(path.join(docDir, IMAGE_FOLDER));
   await vscode.workspace.fs.createDirectory(imageDir);
 
-  const fileName = path.basename(source.fsPath);
   const extension = path.extname(fileName);
   const base = extension ? fileName.slice(0, -extension.length) : fileName;
-  const sourceBytes = await vscode.workspace.fs.readFile(source);
-  const sourceHash = hashBytes(sourceBytes);
+  const sourceHash = hashBytes(bytes);
 
   for (let index = 1; index <= 100; index += 1) {
     const candidate = index === 1 ? fileName : `${base}-${index}${extension}`;
     const target = vscode.Uri.file(path.join(docDir, IMAGE_FOLDER, candidate));
     const relativePath = `${IMAGE_FOLDER}/${candidate}`;
-    if (samePath(target.fsPath, source.fsPath)) {
+    if (sourcePath && samePath(target.fsPath, sourcePath)) {
       return { fileUri: target, relativePath, fileName: candidate };
     }
     if (!(await fileExists(target))) {
-      await vscode.workspace.fs.copy(source, target, { overwrite: false });
+      await vscode.workspace.fs.writeFile(target, bytes);
       return { fileUri: target, relativePath, fileName: candidate };
     }
     const existing = await vscode.workspace.fs.readFile(target);
-    if (existing.length === sourceBytes.length && hashBytes(existing) === sourceHash) {
+    if (existing.length === bytes.length && hashBytes(existing) === sourceHash) {
       return { fileUri: target, relativePath, fileName: candidate };
     }
   }
