@@ -23,6 +23,8 @@ export interface CategoryChoice {
   id: number;
   name: string;
   label: string;
+  color?: string;
+  permission?: number | null;
   minTags: number;
 }
 
@@ -199,7 +201,14 @@ export class DiscourseApi {
 
   private async fetchCategories(): Promise<CategoryChoice[]> {
     const data = await this.request<{
-      categories?: Array<{ id: number; name: string; parent_category_id?: number; minimum_required_tags?: number }>;
+      categories?: Array<{
+        id: number;
+        name: string;
+        color?: string;
+        permission?: number | null;
+        parent_category_id?: number;
+        minimum_required_tags?: number;
+      }>;
     }>('/site.json');
     const categories = Array.isArray(data?.categories) ? data.categories : [];
     const byId = new Map<number, string>();
@@ -218,6 +227,13 @@ export class DiscourseApi {
         id,
         name,
         label: parentName ? `${parentName} / ${name}` : name,
+        color: normalizeHexColor(category.color),
+        permission:
+          category.permission === null
+            ? null
+            : typeof category.permission === 'number' && Number.isFinite(category.permission)
+              ? category.permission
+              : undefined,
         minTags: Number(category.minimum_required_tags) || 0,
       });
     }
@@ -611,6 +627,11 @@ export class DiscourseApi {
       this.log(`吊销 API Key 失败：${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
+
+function normalizeHexColor(value: unknown): string | undefined {
+  const text = typeof value === 'string' ? value.trim().replace(/^#/, '') : '';
+  return /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(text) ? text : undefined;
 }
 
 function mapTopics(items: unknown[]): MyTopic[] {

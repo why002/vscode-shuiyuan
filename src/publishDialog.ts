@@ -185,10 +185,10 @@ export class PublishDialog implements vscode.Disposable {
       keepOption +
       placeholder +
       categories
-        .map(
-          (category) =>
-            `<option value="${category.id}"${category.id === defaults.categoryId ? ' selected' : ''}>${escapeHtml(category.label)}（ID ${category.id}）</option>`,
-        )
+        .map((category) => {
+          const style = category.color ? ` style="color:#${category.color}"` : '';
+          return `<option value="${category.id}"${category.id === defaults.categoryId ? ' selected' : ''}${style}>${escapeHtml(category.label)}（ID ${category.id}）</option>`;
+        })
         .join('');
 
     const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${this.nonce}';`;
@@ -199,6 +199,9 @@ export class PublishDialog implements vscode.Disposable {
     const defaultCategoryIdJson = escapeJson(defaults.categoryId ?? null);
     const initialSelectedJson = escapeJson([...new Set(defaults.tags)]);
     const minTagsJson = escapeJson(Object.fromEntries(categories.map((category) => [category.id, category.minTags])));
+    const categoryColorsJson = escapeJson(
+      Object.fromEntries(categories.filter((category) => category.color).map((category) => [category.id, `#${category.color}`])),
+    );
 
     return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -333,6 +336,7 @@ export class PublishDialog implements vscode.Disposable {
 
     const defaultCategoryId = ${defaultCategoryIdJson};
     const minTagsByCategory = ${minTagsJson};
+    const categoryColors = ${categoryColorsJson};
 
     const selectedTags = new Set(${initialSelectedJson});
     const tagIds = new Map();
@@ -352,6 +356,10 @@ export class PublishDialog implements vscode.Disposable {
         }
       }
       return defaultCategoryId;
+    }
+
+    function applyCategoryColor() {
+      categorySelect.style.color = categoryColors[categorySelect.value] || '';
     }
 
     function currentMinTags() {
@@ -464,6 +472,7 @@ export class PublishDialog implements vscode.Disposable {
       }
     });
     categorySelect.addEventListener('change', function () {
+      applyCategoryColor();
       clearTimeout(refreshTimer);
       refreshCandidates();
     });
@@ -534,6 +543,7 @@ export class PublishDialog implements vscode.Disposable {
         errorEl.textContent = data.message || '发布失败';
       }
     });
+    applyCategoryColor();
     refreshCandidates();
     titleInput.focus();
     titleInput.select();

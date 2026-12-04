@@ -542,7 +542,7 @@ function transformBbcodeLine(line: string): string {
     .replace(/(?<!!)\[\/color\]/gi, '</span>')
     .replace(/(?<!!)\[size=([^\]]+)\]/gi, (_match: string, value: string) => {
       const size = value.trim();
-      return /^\d+$/.test(size) ? `<span style="font-size:${size}%">` : '<span>';
+      return /^\d{1,3}$/.test(size) ? `<span style="font-size:${size}%">` : '<span>';
     })
     .replace(/(?<!!)\[\/size\]/gi, '</span>')
     .replace(/(?<!!)\[date-range([^\]]*)\]/gi, (_match: string, attrs: string) => renderDateRange(attrs) ?? _match)

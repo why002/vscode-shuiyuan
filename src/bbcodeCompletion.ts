@@ -276,7 +276,7 @@ const OPEN_TAGS: BbcodeTag[] = [
     label: '[size=字号]',
     snippet: '[size=${1:150}]$0[/size]',
     detail: '字号（百分比）',
-    documentation: '**字号**：`[size=150]内容[/size]`，数值为百分比，`150` 显示为 150%。',
+    documentation: '**字号**：`[size=150]内容[/size]`，数值为百分比（0–999，超过 3 位数字按原字号显示），`150` 显示为 150%。',
     sortText: '21',
   },
   {

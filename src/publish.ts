@@ -87,12 +87,22 @@ export class Publisher {
 
     const topicId = toPositiveInt(parsed.data.topic_id);
     const defaults = this.computeDefaults(document, parsed.data, parsed.body, categories);
+    // site.json 只给可发主题的分类 permission=1，其余为 null（categories.json 才有 2/3）；undefined 视为信息缺失而保留。
+    const keepCategoryId = topicId ? defaults.categoryId : undefined;
+    const postable = categories.filter(
+      (category) =>
+        category.id === keepCategoryId || category.permission === undefined || category.permission === 1,
+    );
+    if (postable.length === 0) {
+      await vscode.window.showWarningMessage('没有可发帖的分类，无法发布');
+      return;
+    }
     this.log(`打开发布设置窗口（${topicId ? `更新主题 ${topicId}` : '新主题'}）`);
 
     this.dialog = new PublishDialog({
       isUpdate: Boolean(topicId),
       topicId,
-      categories,
+      categories: postable,
       defaults,
       allowKeepCategory: Boolean(topicId),
       searchTags: (query) => this.api.searchTags(query),
