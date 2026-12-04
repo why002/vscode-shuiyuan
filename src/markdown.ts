@@ -51,7 +51,7 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
   let html = md.render(transformBbcode(normalized));
   html = transformAiMarkers(html);
   html = html.replace(SITE_STRIPPED_HTML_TAGS, '');
-  html = addFootnoteTitles(html);
+  html = addFootnoteHints(html);
   html = html.replace(
     /upload:\/\/([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)?)/g,
     `${context.siteUrl}/uploads/short-url/$1`,
@@ -71,7 +71,7 @@ function transformAiMarkers(html: string): string {
     );
 }
 
-function addFootnoteTitles(html: string): string {
+function addFootnoteHints(html: string): string {
   const notes = new Map<string, string>();
   for (const match of html.matchAll(/<li id="fn([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
     notes.set(
@@ -87,8 +87,9 @@ function addFootnoteTitles(html: string): string {
   if (notes.size === 0) {
     return html;
   }
+  // 用 data 属性而非 title，避免原生提示的约 1 秒悬停延迟；preview.js 负责即时浮层
   return html.replace(/<a href="#fn([^"]+)"([^>]*)>/g, (all, id: string, rest: string) =>
-    notes.has(id) ? `<a href="#fn${id}" title="${notes.get(id)}"${rest}>` : all,
+    notes.has(id) ? `<a href="#fn${id}" data-footnote-title="${notes.get(id)}"${rest}>` : all,
   );
 }
 

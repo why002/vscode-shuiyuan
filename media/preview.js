@@ -263,6 +263,69 @@
 
   refreshToc();
 
+  const footnoteTip = document.createElement('div');
+  footnoteTip.className = 'footnote-tooltip';
+  footnoteTip.hidden = true;
+  document.body.appendChild(footnoteTip);
+
+  function footnoteAnchorOf(node) {
+    return node && node.closest ? node.closest('.footnote-ref a[data-footnote-title]') : null;
+  }
+
+  function hideFootnoteTip() {
+    footnoteTip.hidden = true;
+    footnoteTip.textContent = '';
+  }
+
+  function showFootnoteTip(anchor) {
+    const text = anchor.getAttribute('data-footnote-title') || '';
+    if (!text) {
+      return;
+    }
+    footnoteTip.textContent = text;
+    footnoteTip.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    const tipRect = footnoteTip.getBoundingClientRect();
+    const margin = 8;
+    const gap = 8;
+    let top = rect.top - tipRect.height - gap;
+    if (top < margin) {
+      top = Math.min(rect.bottom + gap, window.innerHeight - tipRect.height - margin);
+    }
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - tipRect.width - margin));
+    footnoteTip.style.top = Math.max(margin, top) + 'px';
+    footnoteTip.style.left = left + 'px';
+  }
+
+  document.addEventListener('mouseover', function (event) {
+    const anchor = footnoteAnchorOf(event.target);
+    if (!anchor || (event.relatedTarget && anchor.contains(event.relatedTarget))) {
+      return;
+    }
+    showFootnoteTip(anchor);
+  });
+
+  document.addEventListener('mouseout', function (event) {
+    const anchor = footnoteAnchorOf(event.target);
+    if (!anchor || (event.relatedTarget && anchor.contains(event.relatedTarget))) {
+      return;
+    }
+    hideFootnoteTip();
+  });
+
+  document.addEventListener('focusin', function (event) {
+    const anchor = footnoteAnchorOf(event.target);
+    if (anchor) {
+      showFootnoteTip(anchor);
+    }
+  });
+
+  document.addEventListener('focusout', hideFootnoteTip);
+
+  window.addEventListener('scroll', hideFootnoteTip, true);
+  window.addEventListener('resize', hideFootnoteTip);
+
   function carouselSlides(track) {
     return Array.prototype.slice.call(track.children).filter(function (child) {
       return child.classList && child.classList.contains('bbcode-carousel__slide');
@@ -370,6 +433,7 @@
     const data = event.data || {};
     if (data.type === 'render' && typeof data.html === 'string') {
       const previous = window.scrollY;
+      hideFootnoteTip();
       content.innerHTML = data.html;
       refreshToc();
       renderMath();

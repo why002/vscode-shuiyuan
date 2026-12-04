@@ -850,6 +850,28 @@ body.vscode-high-contrast-light {
   display: none;
 }
 
+.footnote-tooltip {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.footnote-tooltip[hidden] {
+  display: none;
+}
+
 .cooked div.math {
   overflow-x: auto;
   overflow-y: hidden;
