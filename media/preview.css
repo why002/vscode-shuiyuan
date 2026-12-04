@@ -884,3 +884,124 @@ body.vscode-high-contrast-light {
   color: #d9534f;
   white-space: pre-wrap;
 }
+
+.cooked [data-theme-toc] {
+  display: none;
+}
+
+body.has-toc {
+  padding-right: 276px;
+}
+
+.preview-toc {
+  position: fixed;
+  top: 28px;
+  right: 24px;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 220px;
+  max-height: calc(100vh - 56px);
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
+  font-size: 13px;
+  line-height: 1.4;
+  transition: transform 0.2s ease, opacity 0.2s ease, visibility 0.2s;
+}
+
+.preview-toc--overlay {
+  right: 34px;
+  z-index: 11;
+}
+
+.preview-toc--overlay:not(.preview-toc--open) {
+  transform: translateX(calc(100% + 40px));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.preview-toc-toggle {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  z-index: 10;
+  padding: 10px 5px;
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  background: var(--bg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 2px;
+  writing-mode: vertical-rl;
+  cursor: pointer;
+}
+
+.preview-toc-toggle:hover {
+  color: var(--fg);
+}
+
+.preview-toc-title {
+  margin: 0 0 6px;
+  padding: 0 6px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.preview-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preview-toc li {
+  margin: 0;
+}
+
+.preview-toc a {
+  display: block;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--fg);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-toc a:hover {
+  background: var(--code-bg);
+}
+
+.preview-toc a.active {
+  background: var(--code-bg);
+  color: var(--link);
+}
+
+.preview-toc a[data-level="2"] {
+  padding-left: 18px;
+}
+
+.preview-toc a[data-level="3"] {
+  padding-left: 30px;
+}
+
+.preview-toc a[data-level="4"] {
+  padding-left: 42px;
+}
+
+.preview-toc a[data-level="5"] {
+  padding-left: 54px;
+}
+
+.preview-toc a[data-level="6"] {
+  padding-left: 66px;
+}

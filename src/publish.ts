@@ -7,6 +7,7 @@ import { showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { cleanupUnreferencedAttachments, prepareAttachmentsForPublish, rewriteLocalAttachmentLinks } from './localImages';
 import { resolveDocument } from './postFile';
+import { openExternalLink } from './openLink';
 import { PublishDialog, PublishFormValues } from './publishDialog';
 import { deleteTempDraft, isTempDraft } from './tempDrafts';
 
@@ -94,6 +95,7 @@ export class Publisher {
       categories,
       defaults,
       allowKeepCategory: Boolean(topicId),
+      searchTags: (query) => this.api.searchTags(query),
       onSubmit: (values) => this.submit(document, values),
       onDispose: () => {
         this.dialog = undefined;
@@ -378,7 +380,9 @@ export class Publisher {
   private async notify(message: string, url: string): Promise<void> {
     const choice = await vscode.window.showInformationMessage(message, '打开帖子', '复制链接');
     if (choice === '打开帖子') {
-      await vscode.env.openExternal(vscode.Uri.parse(url));
+      if (!(await openExternalLink(url))) {
+        this.log(`帖子链接协议不受支持，未打开：${url}`);
+      }
     } else if (choice === '复制链接') {
       await vscode.env.clipboard.writeText(url);
     }

@@ -24,7 +24,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 1. **插件只处理 `.shuiyuan` 文件**。文件识别、标题栏按钮、快捷键、资源管理器右键菜单、图片插入都只针对 `.shuiyuan`；**不得改变 `.md` 的编辑、预览、快捷键或菜单行为**（用户明确要求）。新增功能时不要为 `.md` 增加任何入口或写入逻辑。
 2. **不要移除 `.vscode/settings.json` 中的 `"debug.javascript.enableNetworkView": false`**。这是规避 VS Code 1.139+ 中 js-debug Network 视图导致扩展宿主以 code 134 崩溃的绕过方案（[microsoft/vscode#336233](https://github.com/microsoft/vscode/issues/336233)）。若 F5 闪退，先确认该设置仍在、且 VS Code 打开的是仓库根目录；也可让用户把该设置加到用户设置。
 3. **预览图标与 VS Code Markdown 的「Open Preview to the Side」保持一致**：使用 codicon `open-preview`（分栏 + 放大镜）的形状，light `#424242`、dark `#C5C5C5`。
-4. **发布设置集中填写**：标题、分类、标签在发布时弹出的设置窗口中填写；新建主题必须选择分类；更新时分类可选「保持原分类」。标题预填优先级：frontmatter `title` → 正文第一个一级标题 → 文件名。**回复草稿（frontmatter 含 `reply_to`）不弹设置窗口**，按 `Ctrl+Alt+P` 直接发布/更新回复。
+4. **发布设置集中填写**：标题、分类、标签在发布时弹出的设置窗口中填写；新建主题必须选择分类；更新时分类可选「保持原分类」。标签候选按所选分类从站点 `/tags/filter/search`（`filterForInput=true`）获取：只显示该分类允许的标签，分类的必选标签组（组名 + 最少数量）与最少标签数会提示并在提交前校验；**只能点选已有标签，不允许新建标签**（不得提供自由输入）。标题预填优先级：frontmatter `title` → 正文第一个一级标题 → 文件名。**回复草稿（frontmatter 含 `reply_to`）不弹设置窗口**，按 `Ctrl+Alt+P` 直接发布/更新回复。
 5. **更新已有主题用快照 diff**：依据 workspaceState 快照判断标题/分类/标签是否变化，只有变化时才 `PUT /t/{topic_id}.json`；缺省字段不覆盖，避免误清空分类或标签。回复不走快照：有 `post_id` 时直接 `PUT /posts/{post_id}.json` 更新该回复。
 6. **写回容错**：发布成功但写回 frontmatter 失败时，提示手动补充 `topic_id`/`post_id`（回复为 `post_id`），不要抛错，避免用户再次发布造成重复主题/回复。
 7. **鉴权安全**：使用 Discourse 设备码授权（Device Authorization Grant）；API Key 与私钥只存 VS Code SecretStorage，任何日志/提示都不得输出 key 或私钥。
@@ -38,8 +38,8 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 
 - `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` / `shuiyuan.isUnpublishedReply` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏显示编辑按钮；回复草稿尚未发布时显示「发布回复」）
 - `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
-- `src/api.ts`：Discourse API 封装、分类/emoji 缓存（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）、错误归一化
-- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；回复草稿直接发布）
+- `src/api.ts`：Discourse API 封装、分类/emoji 缓存、标签候选搜索（`/tags/filter/search`，按分类过滤并返回必选标签组信息）、错误归一化（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）
+- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；标签按分类从站点获取为多选，支持搜索、必选组与最少数量提示及提交前复核，不可新建；回复草稿直接发布）
 - `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿；「临时回复主题…」直接创建临时草稿
 - `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；草稿以 `file:` URI 打开（`globalStorageUri` 是 `vscode-userdata:`，直接打开会导致帖子功能不识别）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
 - `src/topicReader.ts` + `media/topicReader.css/js`：内置主题浏览 Webview（「浏览水源主题…」），用 `/t/{id}.json?page=N` 拉取 cooked HTML 与楼层信息，复用预览样式与 MathJax；底部固定栏的「回复主题」按钮创建整帖回复草稿，每层帖子的「回复」按钮创建该楼层回复草稿（frontmatter 写入 `reply_to_post_number`），回复草稿在阅读器对侧的编辑器组打开（保留阅读器可见），发布回复成功后若阅读器正显示该主题会自动刷新并定位到新楼层；阅读器可见时每 30 秒自动刷新当前视口内楼层所在的页（滚动时也会触发，每页 25 秒节流，内容变化才重绘并保持滚动位置），之前已翻到底时自动补上新增页；滚动到底部自动加载下一页，滚动到顶部自动加载上一页（跳到中间页后也会按需补齐两端，预置内容时保持滚动位置），支持分页加载、按楼层号跳转与一键跳到最后一楼（按首页楼层数估算每页大小换算页码，删除楼层造成的偏移会向后补页）与跳转浏览器。站点启用 secure uploads，`/secure-uploads/`（以及重定向到它的 `/uploads/short-url/`）图片在 Webview 中无登录 Cookie 无法直接加载，楼层图片由 Webview 按需（IntersectionObserver）请求扩展宿主用 API Key 下载，按 URL 的 sha256 缓存到扩展全局存储 `topic-images/`（`src/remoteImages.ts` 共用缓存）后用 `asWebviewUri` 回填；下载串行限速以避开约 60 次/分钟的限流
@@ -47,12 +47,12 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
 - `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id 查找本地文件
-- `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）；`upload://` 本地副本缺失（发布后已清理）或正文直接引用站点 uploads 链接时，预览经扩展宿主带 API Key 下载并缓存到 `topic-images/` 后显示（失败按 60 秒退避，不打断预览）
+- `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）；`upload://` 本地副本缺失（发布后已清理）或正文直接引用站点 uploads 链接时，预览经扩展宿主带 API Key 下载并缓存到 `topic-images/` 后显示（失败按 60 秒退避，不打断预览）；正文含 `<div data-theme-toc="true"> </div>` 标记时，Webview 按渲染后的标题生成目录：宽窗口（≥1040px）固定在右侧并随滚动高亮当前章节；窄窗口收起到右侧，点右缘的「目录」按钮以浮层展开（点击条目跳转后自动收起）
 - `src/graphviz.ts` + `media/graphviz/`：`[graphviz]` 图表的本地渲染，按需加载 viz.js 2.1.2（Graphviz 2.40.1 引擎，MIT/EPL，见 `media/graphviz/LICENSE`）在扩展宿主中把 DOT 渲染为 SVG
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
 - `src/emojiPanel.ts` + `media/emojiPanel.css/js`：表情面板（「插入表情…」，`Ctrl+Alt+E`），用 `/emojis.json` 的分组做左侧分类，支持按名称与别名搜索；「常用」按最近插入记录（全局存储，最多 32 个，可清空），站点返回的 `favorites` 作为首次使用的默认列表；点击后把 `:短码: ` 插入打开面板时对应的 `.shuiyuan` 光标处，面板保持在侧边可继续选择
 - `src/bbcodeCompletion.ts`：`.shuiyuan` 内输入 `[` / `[/` 触发的 BBCode 补全（块级 `quote`/`details`/`spoiler`/`excerpt`/`center`/`indent`/`grid`/`graphviz`/`poll`/`wrap`/`date`/`date-range` 与行内 `b`/`i`/`u`/`s`/`small`/`color`/`size`/`code`/`url`/`email`/`img`，开标签自动带闭合标签；`poll`/`grid` 标签内支持参数补全，候选项带说明面板与完整说明页链接）
-- `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
+- `src/htmlCompletion.ts`：`.shuiyuan` 内输入 `<` / `</` 触发的 HTML 行内标签补全（`mark`/`del`/`ins`/`kbd`/`sup`/`sub`/`big`/`small`/`abbr`/`b`/`strong`/`i`/`em`/`s`/`strike`/`code`，开标签自动带闭合标签；输入 `<div` 可补全主题目录标记 `<div data-theme-toc="true"> </div>`（仅在主题帖正文开头——首个内容行及其之前的空行——提供，回复草稿与其他行不出现），放在正文首行由站点生成目录；frontmatter、围栏代码块与行内代码内不触发；站点会剥离的 `u`/`cite`/`dfn`/`q`/`var`/`samp`/`tt`/`font`/`center` 不提供补全，预览同样剥离这些标签）
 - `src/latexCompletion.ts`：`.shuiyuan` 公式区域内输入 `\` 触发 LaTeX 命令补全（结构、希腊字母、运算符、大符号/函数、字体、间距、环境，候选带中文说明），输入 `$` 插入公式分隔符，`\begin{` / `\end{` 后触发环境名补全；frontmatter、代码块、行内代码与 `[code]` 内不触发
 - `syntaxes/shuiyuan-math.tmLanguage.json`：数学公式语法注入（`$…$`、`$$…$$`、`\(…\)`、`\[…\]` 及 `$$`/`\[` 单独成行的多行块），作用在 `source.shuiyuan` 的 markdown 段落内
 - `syntaxes/shuiyuan-inline.tmLanguage.json`：行内覆盖注入，把 `~~…~~` 的 `markup.strikethrough` 改为自定义 scope（编辑器内不再渲染删除线、内容保持清晰可读；预览仍按站点样式渲染删除线）

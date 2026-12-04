@@ -8,7 +8,15 @@ export function normalizeSiteUrl(url: string): string {
 
 export function getSiteUrl(): string {
   const configured = vscode.workspace.getConfiguration('shuiyuan').get<string>('siteUrl', DEFAULT_SITE_URL);
-  return normalizeSiteUrl(configured) || DEFAULT_SITE_URL;
+  const normalized = normalizeSiteUrl(configured) || DEFAULT_SITE_URL;
+  try {
+    if (new URL(normalized).protocol === 'https:') {
+      return normalized;
+    }
+  } catch {
+    // 非法地址回退默认站点
+  }
+  return DEFAULT_SITE_URL;
 }
 
 export function getPostsFolder(): string {

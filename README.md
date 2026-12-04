@@ -11,7 +11,7 @@
 - **表情面板**：运行「水源: 插入表情…」（`Ctrl+Alt+E`）打开可视分类面板，左侧按笑脸、人物、动物、食物、旅行等分组浏览，顶部可按名称与别名搜索；「常用」记录最近插入的表情并支持一键清空。点击表情即可把 `:短码:` 插入当前 `.shuiyuan` 光标处并回到编辑器。
 - **BBCode 补全**：输入 `[` 触发块级（`[quote]`、`[details=标题]`、`[spoiler]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[poll]`、`[wrap=名字]`、`[date=日期]`、`[date-range=范围]`）与行内（`[b]`、`[i]`、`[u]`、`[s]`、`[small]`、`[color=颜色]`、`[size=字号]`、`[code]`、`[url=链接]`、`[email]`、`[img]`）标签，输入 `[/` 列出闭合标签；`[poll]`、`[grid]` 支持参数补全（`type=`、`results=`、`chartType=`、`mode=` 等），候选项详情面板显示用法说明；插入开标签时自动补上闭合标签，光标停在中间。
 - **HTML 补全**：输入 `<` 触发 HTML 行内标签补全（`mark`、`del`、`ins`、`kbd`、`sup`、`sub`、`big`、`small`、`abbr`、`b`、`strong`、`i`、`em`、`s`、`strike`、`code`），插入开标签时自动带上闭合标签、光标停在中间；输入 `</` 列出闭合标签。frontmatter、代码块与行内代码内不触发。
-- **标签彩虹高亮**：BBCode 标签 `[…]`（含参数的，如 `[quote=…]`、`[details=标题 ai]`）与 HTML 标签 `<…>`（含属性）连同括号整体着色，颜色取编辑器主题的括号配色（`editorBracketHighlight.foreground1–3`），按标签嵌套层级循环换色；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown `![…](…)`、`[img]…[/img]`）、链接（Markdown `[文字](链接)` 整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`，含多行块）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、代码块、行内代码与 `[code]` 内容不参与。编辑器内 `~~删除线~~` 不渲染删除线（内容保持清晰可读），预览仍按站点样式显示。
+- **标签彩虹高亮**：BBCode 标签 `[…]`（含参数的，如 `[quote=…]`、`[details=标题 ai]`）与 HTML 标签 `<…>`（含属性）连同括号整体着色，颜色取编辑器主题的括号配色（`editorBracketHighlight.foreground1–3`），按标签嵌套层级循环换色；自闭合/内联组件标签（`[date=…]`、`[date-range=…]`、`<br/>`、`<br>` 等）、图片（Markdown 内联图片语法、`[img]…[/img]`）、链接（Markdown 行内链接整段）与表情短码 `:name:` 共用强调色 `charts.green`；数学公式区域（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`，含多行块）使用 `charts.orange` 强调色，`@提及` 使用 `terminal.ansiCyan` 强调色；frontmatter、代码块、行内代码与 `[code]` 内容不参与。编辑器内 `~~删除线~~` 不渲染删除线（内容保持清晰可读），预览仍按站点样式显示。
 - **BBCode 使用说明**：运行「水源: BBCode 使用说明」（命令面板或状态栏菜单）打开内置参考页，列出全部支持的标签、`poll`/`grid` 参数表与示例；补全详情面板中的链接可一键打开。
 - **浏览器授权登录**：使用 Discourse 设备码授权流程，无需手动复制 API Key，登录信息保存在 VS Code SecretStorage。
 - **发布设置窗口**：发布/更新时弹出一个窗口，集中填写标题、分类、标签；标题默认用 frontmatter `title`、正文一级标题或文件名预填，确认后发布。
@@ -108,15 +108,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12   # 发布回复后自动写入
 - 清理只依据工作区内 `.shuiyuan` 的引用判断；`.md` 等其他文件对 `image/` 图片的引用不会被识别，可能被当作未引用清理（删除会移入回收站，可恢复）。
 - 标题长度、标签、分类权限等限制以水源服务端返回的错误为准。
 
-## 开发
+## 参与开发
 
-```bash
-npm install
-npm run typecheck
-npm run build
-npm run package   # 生成 .vsix
-```
+开发环境、构建命令与调试方式见仓库根目录的 CONTRIBUTING.md。
 
-调试：用 VS Code 打开本仓库，按 F5 启动扩展开发宿主（会自动打开 `test-workspace`）。
-
-> 仓库的 `.vscode/settings.json` 已设置 `"debug.javascript.enableNetworkView": false`，用于规避 VS Code 1.139–1.147 中 js-debug Network 视图导致扩展宿主以 code 134 崩溃的已知问题（[microsoft/vscode#336233](https://github.com/microsoft/vscode/issues/336233)）。

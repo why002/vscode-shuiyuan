@@ -23,6 +23,18 @@ export interface CategoryChoice {
   id: number;
   name: string;
   label: string;
+  minTags: number;
+}
+
+export interface TagOption {
+  name: string;
+  count: number;
+  id?: number;
+}
+
+export interface TagSearchResult {
+  tags: TagOption[];
+  requiredTagGroup?: { name: string; minCount: number };
 }
 
 export interface CreatedTopic {
@@ -186,7 +198,9 @@ export class DiscourseApi {
   }
 
   private async fetchCategories(): Promise<CategoryChoice[]> {
-    const data = await this.request<{ categories?: Array<{ id: number; name: string; parent_category_id?: number }> }>('/site.json');
+    const data = await this.request<{
+      categories?: Array<{ id: number; name: string; parent_category_id?: number; minimum_required_tags?: number }>;
+    }>('/site.json');
     const categories = Array.isArray(data?.categories) ? data.categories : [];
     const byId = new Map<number, string>();
     for (const category of categories) {
@@ -200,9 +214,76 @@ export class DiscourseApi {
       }
       const name = String(category.name ?? '');
       const parentName = category.parent_category_id ? byId.get(Number(category.parent_category_id)) : undefined;
-      choices.push({ id, name, label: parentName ? `${parentName} / ${name}` : name });
+      choices.push({
+        id,
+        name,
+        label: parentName ? `${parentName} / ${name}` : name,
+        minTags: Number(category.minimum_required_tags) || 0,
+      });
     }
     return choices.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+  }
+
+  // 按分类获取可用标签：服务端按分类限制过滤，必选标签组未满足时只返回必选组的标签，
+  // 并通过 required_tag_group 告知组名与最少数量；不传 limit 以取回完整候选。
+  async searchTags(input: {
+    categoryId?: number;
+    selectedTags: string[];
+    selectedTagIds?: number[];
+  }): Promise<TagSearchResult> {
+    const params = new URLSearchParams();
+    params.set('filterForInput', 'true');
+    if (input.categoryId) {
+      params.set('categoryId', String(input.categoryId));
+    }
+    const ids =
+      input.selectedTagIds && input.selectedTagIds.length === input.selectedTags.length
+        ? input.selectedTagIds
+        : undefined;
+    if (ids) {
+      for (const id of ids) {
+        params.append('selected_tag_ids[]', String(id));
+      }
+    } else {
+      for (const name of input.selectedTags) {
+        params.append('selected_tags[]', name);
+      }
+    }
+    const data = await this.request<{
+      results?: unknown[];
+      required_tag_group?: { name?: unknown; min_count?: unknown };
+    }>(`/tags/filter/search?${params.toString()}`);
+
+    const tags: TagOption[] = [];
+    const seen = new Set<string>();
+    for (const item of Array.isArray(data?.results) ? data.results : []) {
+      const record = item as { id?: unknown; name?: unknown; text?: unknown; count?: unknown } | undefined;
+      const rawName = [record?.name, record?.text, typeof record?.id === 'string' ? record.id : undefined].find(
+        (value): value is string => typeof value === 'string' && value.trim() !== '',
+      );
+      if (!rawName) {
+        continue;
+      }
+      const name = rawName.trim();
+      if (seen.has(name)) {
+        continue;
+      }
+      seen.add(name);
+      const tag: TagOption = { name, count: Number(record?.count) || 0 };
+      if (typeof record?.id === 'number' && Number.isFinite(record.id) && record.id > 0) {
+        tag.id = record.id;
+      }
+      tags.push(tag);
+    }
+    tags.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+
+    const group = data?.required_tag_group;
+    const groupName = typeof group?.name === 'string' ? group.name.trim() : '';
+    const minCount = Number(group?.min_count) || 0;
+    return {
+      tags,
+      requiredTagGroup: groupName && minCount > 0 ? { name: groupName, minCount } : undefined,
+    };
   }
 
   async getEmojiCatalog(): Promise<EmojiCatalog> {

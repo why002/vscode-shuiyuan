@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { parseFrontmatter } from './frontmatter';
 
 interface HtmlTag {
   tag: string;
@@ -7,6 +8,15 @@ interface HtmlTag {
   documentation: string;
   sortText: string;
 }
+
+const TOC_TAG: HtmlTag = {
+  tag: 'div',
+  snippet: '<div data-theme-toc="true"> </div>$0',
+  detail: '主题目录（放在主题帖正文首行）',
+  documentation:
+    '**主题目录**：`<div data-theme-toc="true"> </div>`，放在主题帖正文首行，站点会在此处自动生成按标题层级排版的文章目录；对回复无效。',
+  sortText: '0',
+};
 
 const OPEN_TAGS: HtmlTag[] = [
   {
@@ -161,7 +171,7 @@ export function registerHtmlCompletion(): vscode.Disposable {
             item.sortText = String(index).padStart(2, '0');
             return item;
           })
-        : OPEN_TAGS.map((tag) => {
+        : (showsTocTag(document, position) ? [TOC_TAG, ...OPEN_TAGS] : OPEN_TAGS).map((tag) => {
             const item = new vscode.CompletionItem(`<${tag.tag}>`, vscode.CompletionItemKind.Snippet);
             item.insertText = new vscode.SnippetString(tag.snippet);
             item.range = range;
@@ -176,6 +186,37 @@ export function registerHtmlCompletion(): vscode.Disposable {
   };
 
   return vscode.languages.registerCompletionItemProvider({ language: 'shuiyuan' }, provider, '<', '/');
+}
+
+function showsTocTag(document: vscode.TextDocument, position: vscode.Position): boolean {
+  if (isReplyDraft(document)) {
+    return false;
+  }
+  let start = 0;
+  if (document.lineAt(0).text.trim() === '---') {
+    for (let i = 1; i < document.lineCount; i += 1) {
+      if (document.lineAt(i).text.trim() === '---') {
+        start = i + 1;
+        break;
+      }
+    }
+  }
+  let firstContent = start;
+  while (firstContent < document.lineCount && document.lineAt(firstContent).text.trim() === '') {
+    firstContent += 1;
+  }
+  const end = Math.min(firstContent, document.lineCount - 1);
+  return position.line >= start && position.line <= end;
+}
+
+function isReplyDraft(document: vscode.TextDocument): boolean {
+  const lastLine = Math.min(document.lineCount - 1, 79);
+  const text = document.getText(new vscode.Range(0, 0, lastLine, document.lineAt(lastLine).range.end.character));
+  try {
+    return Object.prototype.hasOwnProperty.call(parseFrontmatter(text).data, 'reply_to');
+  } catch {
+    return false;
+  }
 }
 
 function isInsideFrontmatter(document: vscode.TextDocument, position: vscode.Position): boolean {

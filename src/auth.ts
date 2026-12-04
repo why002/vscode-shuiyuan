@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import { getSiteUrl } from './config';
+import { openExternalLink } from './openLink';
 
 const SECRET_API_KEY = 'shuiyuan.apiKey';
 const SECRET_PRIVATE_KEY = 'shuiyuan.privateKeyPem';
@@ -118,7 +119,7 @@ export class AuthService implements vscode.Disposable {
 
           progress.report({ message: `浏览器已打开，设备码：${userCode}` });
           try {
-            await vscode.env.openExternal(vscode.Uri.parse(verificationUri));
+            await openExternalLink(verificationUri);
           } catch {
             // 打开失败时用户仍可复制设备码手动访问
           }
@@ -128,7 +129,7 @@ export class AuthService implements vscode.Disposable {
               if (choice === '复制设备码') {
                 await vscode.env.clipboard.writeText(userCode);
               } else if (choice === '重新打开浏览器') {
-                await vscode.env.openExternal(vscode.Uri.parse(verificationUri));
+                await openExternalLink(verificationUri);
               }
             });
 

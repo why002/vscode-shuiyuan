@@ -12,6 +12,7 @@ import { ShuiyuanImageDropProvider } from './imageDrop';
 import { registerLatexCompletion } from './latexCompletion';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from './postFile';
+import { openExternalLink } from './openLink';
 import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
@@ -283,7 +284,9 @@ async function openTopicInBrowser(): Promise<void> {
     await vscode.window.showWarningMessage('当前文件还没有关联水源主题');
     return;
   }
-  await vscode.env.openExternal(vscode.Uri.parse(url));
+  if (!(await openExternalLink(url))) {
+    await vscode.window.showWarningMessage('帖子链接无效或协议不受支持，仅支持 http/https/mailto');
+  }
 }
 
 async function showStatusMenu(auth: AuthService): Promise<void> {

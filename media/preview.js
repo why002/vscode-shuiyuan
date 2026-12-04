@@ -59,6 +59,210 @@
     });
   }
 
+  const tocState = { nav: null, toggle: null, links: [], headings: [], wide: false, open: false };
+  const TOC_WIDE_MIN_WIDTH = 1040;
+
+  function clearToc() {
+    if (tocState.nav) {
+      tocState.nav.remove();
+      tocState.nav = null;
+    }
+    if (tocState.toggle) {
+      tocState.toggle.remove();
+      tocState.toggle = null;
+    }
+    tocState.links = [];
+    tocState.headings = [];
+    tocState.open = false;
+    document.body.classList.remove('has-toc');
+  }
+
+  function collectTocEntries() {
+    const marker = content.querySelector('[data-theme-toc]');
+    if (!marker) {
+      return null;
+    }
+    const entries = [];
+    let counter = 0;
+    Array.prototype.forEach.call(content.querySelectorAll('h1, h2, h3, h4, h5, h6'), function (heading) {
+      const text = (heading.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text) {
+        return;
+      }
+      if (!heading.id) {
+        let id;
+        do {
+          counter += 1;
+          id = 'toc-heading-' + counter;
+        } while (content.querySelector('#' + id));
+        heading.id = id;
+      }
+      entries.push({
+        heading: heading,
+        id: heading.id,
+        text: text,
+        level: heading.tagName.charCodeAt(1) - 48,
+      });
+    });
+    return entries;
+  }
+
+  function buildTocList(entries) {
+    const list = document.createElement('ul');
+    entries.forEach(function (entry) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = '#' + entry.id;
+      link.textContent = entry.text;
+      link.title = entry.text;
+      link.setAttribute('data-level', String(entry.level));
+      item.appendChild(link);
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  function setTocOpen(open) {
+    tocState.open = open;
+    if (tocState.nav) {
+      tocState.nav.classList.toggle('preview-toc--open', open);
+    }
+    if (tocState.toggle) {
+      tocState.toggle.setAttribute('aria-expanded', String(open));
+    }
+    if (open) {
+      updateTocActive();
+    }
+  }
+
+  function jumpToTocTarget(event) {
+    const link = event.target && event.target.closest ? event.target.closest('a') : null;
+    if (!link) {
+      return;
+    }
+    const href = link.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') {
+      return;
+    }
+    const target = document.getElementById(href.slice(1));
+    if (!target) {
+      return;
+    }
+    event.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!tocState.wide) {
+      setTocOpen(false);
+    }
+  }
+
+  function refreshToc() {
+    clearToc();
+    tocState.wide = window.innerWidth >= TOC_WIDE_MIN_WIDTH;
+    const entries = collectTocEntries();
+    if (!entries || !entries.length) {
+      return;
+    }
+    tocState.headings = entries.map(function (entry) {
+      return entry.heading;
+    });
+    const nav = document.createElement('nav');
+    nav.className = tocState.wide ? 'preview-toc' : 'preview-toc preview-toc--overlay';
+    nav.setAttribute('aria-label', '目录');
+    const title = document.createElement('div');
+    title.className = 'preview-toc-title';
+    title.textContent = '目录';
+    nav.appendChild(title);
+    nav.appendChild(buildTocList(entries));
+    nav.addEventListener('click', jumpToTocTarget);
+    document.body.appendChild(nav);
+    tocState.nav = nav;
+    tocState.links = Array.prototype.slice.call(nav.querySelectorAll('a'));
+    if (tocState.wide) {
+      document.body.classList.add('has-toc');
+      setTocOpen(true);
+      return;
+    }
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'preview-toc-toggle';
+    toggle.textContent = '目录';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', function () {
+      setTocOpen(!tocState.open);
+    });
+    document.body.appendChild(toggle);
+    tocState.toggle = toggle;
+    setTocOpen(false);
+  }
+
+  function revealTocLink(link) {
+    const nav = tocState.nav;
+    if (!nav || !link) {
+      return;
+    }
+    const navRect = nav.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.top < navRect.top + 28) {
+      nav.scrollTop -= navRect.top + 28 - linkRect.top;
+    } else if (linkRect.bottom > navRect.bottom - 8) {
+      nav.scrollTop += linkRect.bottom - navRect.bottom + 8;
+    }
+  }
+
+  function updateTocActive() {
+    const links = tocState.links;
+    const headings = tocState.headings;
+    if (!links.length || !headings.length) {
+      return;
+    }
+    let active = 0;
+    headings.forEach(function (heading, index) {
+      if (heading.getBoundingClientRect().top <= 80) {
+        active = index;
+      }
+    });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+      active = headings.length - 1;
+    }
+    links.forEach(function (link, index) {
+      const isActive = index === active;
+      link.classList.toggle('active', isActive);
+      if (isActive) {
+        link.setAttribute('aria-current', 'location');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+    revealTocLink(links[active]);
+  }
+
+  let tocScrollScheduled = false;
+  window.addEventListener(
+    'scroll',
+    function () {
+      if (!tocState.open || !tocState.links.length || tocScrollScheduled) {
+        return;
+      }
+      tocScrollScheduled = true;
+      requestAnimationFrame(function () {
+        tocScrollScheduled = false;
+        updateTocActive();
+      });
+    },
+    { passive: true },
+  );
+
+  window.addEventListener('resize', function () {
+    const wide = window.innerWidth >= TOC_WIDE_MIN_WIDTH;
+    if (wide !== tocState.wide) {
+      refreshToc();
+    } else if (tocState.open) {
+      updateTocActive();
+    }
+  });
+
+  refreshToc();
+
   function carouselSlides(track) {
     return Array.prototype.slice.call(track.children).filter(function (child) {
       return child.classList && child.classList.contains('bbcode-carousel__slide');
@@ -167,6 +371,7 @@
     if (data.type === 'render' && typeof data.html === 'string') {
       const previous = window.scrollY;
       content.innerHTML = data.html;
+      refreshToc();
       renderMath();
       window.scrollTo(0, Math.min(previous, document.body.scrollHeight));
     }

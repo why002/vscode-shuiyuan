@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
-import { CategoryChoice } from './api';
+import { CategoryChoice, TagSearchResult } from './api';
 import { describeApiError } from './errors';
 
 export interface PublishFormValues {
@@ -9,12 +9,19 @@ export interface PublishFormValues {
   tags: string[];
 }
 
+export interface TagSearchQuery {
+  categoryId?: number;
+  selectedTags: string[];
+  selectedTagIds?: number[];
+}
+
 export interface PublishDialogOptions {
   isUpdate: boolean;
   topicId?: number;
   categories: CategoryChoice[];
   defaults: { title: string; categoryId?: number; tags: string[] };
   allowKeepCategory: boolean;
+  searchTags(query: TagSearchQuery): Promise<TagSearchResult>;
   onSubmit(values: PublishFormValues): Promise<void>;
   onDispose(): void;
 }
@@ -57,10 +64,17 @@ export class PublishDialog implements vscode.Disposable {
     type?: string;
     title?: string;
     categoryId?: string | number;
-    tags?: string;
+    tags?: unknown;
+    requestId?: unknown;
+    selected?: unknown;
+    selectedIds?: unknown;
   }): Promise<void> {
     if (message?.type === 'cancel') {
       this.panel.dispose();
+      return;
+    }
+    if (message?.type === 'searchTags') {
+      await this.handleTagSearch(message);
       return;
     }
     if (message?.type !== 'publish') {
@@ -85,13 +99,36 @@ export class PublishDialog implements vscode.Disposable {
       return;
     }
 
-    const tags = String(message.tags ?? '')
-      .split(/[,，]/)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const tags: string[] = [];
+    const seen = new Set<string>();
+    if (Array.isArray(message.tags)) {
+      for (const item of message.tags) {
+        const name = typeof item === 'string' ? item.trim() : '';
+        if (name && !seen.has(name)) {
+          seen.add(name);
+          tags.push(name);
+        }
+      }
+    }
+
+    const effectiveCategoryId = categoryId ?? (this.options.isUpdate ? this.options.defaults.categoryId : undefined);
+    const minTags = this.options.categories.find((category) => category.id === effectiveCategoryId)?.minTags ?? 0;
+    if (tags.length < minTags) {
+      this.post({ type: 'error', message: `该分类至少需要选择 ${minTags} 个标签` });
+      return;
+    }
 
     this.post({ type: 'state', busy: true });
     try {
+      // 提交前按当前分类与已选标签向服务端复核必选标签组；检查本身失败时不阻止提交，由发布接口再校验。
+      const check = await this.options
+        .searchTags({ categoryId: effectiveCategoryId, selectedTags: tags })
+        .catch(() => undefined);
+      if (check?.requiredTagGroup) {
+        throw new Error(
+          `该分类要求从标签组「${check.requiredTagGroup.name}」中至少选择 ${check.requiredTagGroup.minCount} 个标签`,
+        );
+      }
       await this.options.onSubmit({ title, categoryId, tags });
       this.post({ type: 'state', busy: false, success: true });
       setTimeout(() => {
@@ -102,6 +139,37 @@ export class PublishDialog implements vscode.Disposable {
     } catch (error) {
       this.post({ type: 'state', busy: false });
       this.post({ type: 'error', message: describeApiError(error) });
+    }
+  }
+
+  private async handleTagSearch(message: {
+    requestId?: unknown;
+    categoryId?: unknown;
+    selected?: unknown;
+    selectedIds?: unknown;
+  }): Promise<void> {
+    const requestId = Number(message.requestId) || 0;
+    const categoryId = toPositiveInt(message.categoryId);
+    const selectedTags = Array.isArray(message.selected)
+      ? message.selected.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : [];
+    const selectedTagIds = Array.isArray(message.selectedIds)
+      ? message.selectedIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+      : [];
+    try {
+      const result = await this.options.searchTags({
+        categoryId,
+        selectedTags,
+        selectedTagIds: selectedTagIds.length === selectedTags.length ? selectedTagIds : undefined,
+      });
+      this.post({
+        type: 'tagResults',
+        requestId,
+        tags: result.tags,
+        requiredTagGroup: result.requiredTagGroup ?? null,
+      });
+    } catch (error) {
+      this.post({ type: 'tagResults', requestId, error: describeApiError(error) });
     }
   }
 
@@ -126,6 +194,11 @@ export class PublishDialog implements vscode.Disposable {
     const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${this.nonce}';`;
     const actionLabel = isUpdate ? '更新' : '发布';
     const status = isUpdate ? `更新主题 #${topicId}` : '发布新主题';
+
+    const escapeJson = (value: unknown): string => JSON.stringify(value).replace(/</g, '\\u003c');
+    const defaultCategoryIdJson = escapeJson(defaults.categoryId ?? null);
+    const initialSelectedJson = escapeJson([...new Set(defaults.tags)]);
+    const minTagsJson = escapeJson(Object.fromEntries(categories.map((category) => [category.id, category.minTags])));
 
     return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -159,6 +232,42 @@ export class PublishDialog implements vscode.Disposable {
     border-radius: 2px;
   }
   input:focus, select:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .tag-count { margin-left: 6px; font-weight: normal; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+  .tag-list {
+    margin-top: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px;
+    padding: 8px;
+    box-sizing: border-box;
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, transparent);
+    border-radius: 2px;
+  }
+  button.tag {
+    padding: 2px 10px;
+    border-radius: 11px;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #88888888));
+    background: transparent;
+    color: var(--vscode-foreground);
+    font-size: 0.92em;
+    cursor: pointer;
+  }
+  button.tag:hover:not(:disabled) { background: var(--vscode-list-hoverBackground); }
+  button.tag.selected {
+    background: var(--vscode-button-background);
+    border-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+  }
+  button.tag.selected:hover { background: var(--vscode-button-hoverBackground); }
+  .tag-empty { padding: 2px 0; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
+  .tag-status { margin-top: 6px; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+  .tag-status.warning { color: var(--vscode-editorWarning-foreground, #cca700); }
+  .tag-status.error { color: var(--vscode-errorForeground); }
+  .tag-status[hidden] { display: none; }
   .hint { margin-top: 5px; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
   .error { min-height: 20px; margin-top: 4px; color: var(--vscode-errorForeground); white-space: pre-wrap; }
   .success { margin-top: 4px; color: var(--vscode-testing-iconPassed, #3fb950); }
@@ -194,8 +303,11 @@ export class PublishDialog implements vscode.Disposable {
       <select id="category">${categoryOptions}</select>
     </div>
     <div class="field">
-      <label for="tags">标签</label>
-      <input id="tags" value="${escapeAttribute(defaults.tags.join(', '))}" placeholder="多个标签用逗号分隔，可留空">
+      <label for="tag-search">标签<span id="tag-count" class="tag-count"></span></label>
+      <input id="tag-search" placeholder="搜索标签…" autocomplete="off">
+      <div id="tag-status" class="tag-status" role="status" aria-live="polite" hidden></div>
+      <div id="tag-list" class="tag-list" role="listbox" aria-multiselectable="true"></div>
+      <div class="hint">标签候选按所选分类从水源获取，不能新建标签，可留空。</div>
     </div>
     <div id="error" class="error" role="alert"></div>
     <div id="success" class="success" hidden>已提交，窗口即将关闭…</div>
@@ -210,11 +322,151 @@ export class PublishDialog implements vscode.Disposable {
     const vscode = acquireVsCodeApi();
     const form = document.getElementById('publish-form');
     const titleInput = document.getElementById('title');
-    const tagsInput = document.getElementById('tags');
     const categorySelect = document.getElementById('category');
+    const tagSearch = document.getElementById('tag-search');
+    const tagList = document.getElementById('tag-list');
+    const tagCount = document.getElementById('tag-count');
+    const tagStatus = document.getElementById('tag-status');
     const errorEl = document.getElementById('error');
     const successEl = document.getElementById('success');
     const submitBtn = document.getElementById('submit');
+
+    const defaultCategoryId = ${defaultCategoryIdJson};
+    const minTagsByCategory = ${minTagsJson};
+
+    const selectedTags = new Set(${initialSelectedJson});
+    const tagIds = new Map();
+    let candidates = [];
+    let requiredGroup = null;
+    let loading = false;
+    let loadError = '';
+    let lastRequestId = 0;
+    let refreshTimer = 0;
+
+    function currentCategoryId() {
+      const value = categorySelect.value;
+      if (value !== '') {
+        const id = Number(value);
+        if (Number.isFinite(id) && id > 0) {
+          return id;
+        }
+      }
+      return defaultCategoryId;
+    }
+
+    function currentMinTags() {
+      const id = currentCategoryId();
+      const value = id === null ? 0 : minTagsByCategory[String(id)];
+      return Number(value) || 0;
+    }
+
+    function updateStatus() {
+      let text = '';
+      let kind = '';
+      if (loading && candidates.length === 0) {
+        text = '正在获取当前分类可用的标签…';
+      } else if (loadError) {
+        text = '标签列表获取失败：' + loadError;
+        kind = 'error';
+      } else if (requiredGroup) {
+        text = '该分类要求从标签组「' + requiredGroup.name + '」中至少选择 ' + requiredGroup.minCount + ' 个标签';
+        kind = 'warning';
+      } else {
+        const min = currentMinTags();
+        if (min > 0 && selectedTags.size < min) {
+          text = '该分类至少需要选择 ' + min + ' 个标签（已选 ' + selectedTags.size + ' 个）';
+          kind = 'warning';
+        }
+      }
+      tagStatus.textContent = text;
+      tagStatus.className = 'tag-status' + (kind ? ' ' + kind : '');
+      tagStatus.hidden = text === '';
+    }
+
+    function renderTags() {
+      const query = tagSearch.value.trim().toLowerCase();
+      tagList.textContent = '';
+      const items = [];
+      selectedTags.forEach(function (name) {
+        items.push({ name: name, selected: true, count: 0 });
+      });
+      candidates.forEach(function (item) {
+        if (selectedTags.has(item.name)) {
+          return;
+        }
+        if (query && item.name.toLowerCase().indexOf(query) === -1) {
+          return;
+        }
+        items.push(item);
+      });
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'tag-empty';
+        empty.textContent = loading ? '正在加载…' : query ? '没有匹配的标签' : '没有可用的标签';
+        tagList.appendChild(empty);
+      }
+      items.forEach(function (item) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = item.selected ? 'tag selected' : 'tag';
+        chip.textContent = item.name;
+        chip.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
+        if (item.selected) {
+          chip.title = '点击取消选择';
+        } else if (item.count > 0) {
+          chip.title = item.count + ' 个主题使用';
+        }
+        chip.addEventListener('click', function () {
+          toggleTag(item.name);
+        });
+        tagList.appendChild(chip);
+      });
+      tagCount.textContent = selectedTags.size ? '已选 ' + selectedTags.size + ' 个' : '';
+      updateStatus();
+    }
+
+    function toggleTag(name) {
+      if (selectedTags.has(name)) {
+        selectedTags.delete(name);
+      } else {
+        selectedTags.add(name);
+      }
+      renderTags();
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refreshCandidates, 300);
+    }
+
+    function refreshCandidates() {
+      const requestId = ++lastRequestId;
+      loading = true;
+      loadError = '';
+      renderTags();
+      const selected = Array.from(selectedTags);
+      const ids = selected.map(function (name) {
+        return tagIds.has(name) ? tagIds.get(name) : null;
+      });
+      const payload = {
+        type: 'searchTags',
+        requestId: requestId,
+        categoryId: currentCategoryId(),
+        selected: selected,
+      };
+      if (ids.length === selected.length && ids.every(function (id) { return typeof id === 'number'; })) {
+        payload.selectedIds = ids;
+      }
+      vscode.postMessage(payload);
+    }
+
+    tagSearch.addEventListener('input', renderTags);
+    tagSearch.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+      }
+    });
+    categorySelect.addEventListener('change', function () {
+      clearTimeout(refreshTimer);
+      refreshCandidates();
+    });
 
     function submit() {
       const title = titleInput.value.trim();
@@ -223,12 +475,17 @@ export class PublishDialog implements vscode.Disposable {
         titleInput.focus();
         return;
       }
+      const min = currentMinTags();
+      if (selectedTags.size < min) {
+        errorEl.textContent = '该分类至少需要选择 ' + min + ' 个标签';
+        return;
+      }
       errorEl.textContent = '';
       vscode.postMessage({
         type: 'publish',
         title: title,
         categoryId: categorySelect.value,
-        tags: tagsInput.value,
+        tags: Array.from(selectedTags),
       });
     }
 
@@ -248,7 +505,24 @@ export class PublishDialog implements vscode.Disposable {
     });
     window.addEventListener('message', function (event) {
       const data = event.data || {};
-      if (data.type === 'state') {
+      if (data.type === 'tagResults') {
+        if (data.requestId !== lastRequestId) {
+          return;
+        }
+        loading = false;
+        if (data.error) {
+          loadError = String(data.error);
+        } else {
+          candidates = Array.isArray(data.tags) ? data.tags : [];
+          candidates.forEach(function (item) {
+            if (typeof item.id === 'number') {
+              tagIds.set(item.name, item.id);
+            }
+          });
+          requiredGroup = data.requiredTagGroup || null;
+        }
+        renderTags();
+      } else if (data.type === 'state') {
         const busy = Boolean(data.busy);
         submitBtn.disabled = busy;
         submitBtn.textContent = busy ? '发布中…' : submitBtn.dataset.label;
@@ -260,6 +534,7 @@ export class PublishDialog implements vscode.Disposable {
         errorEl.textContent = data.message || '发布失败';
       }
     });
+    refreshCandidates();
     titleInput.focus();
     titleInput.select();
   })();
@@ -279,4 +554,9 @@ function escapeHtml(value: string): string {
 
 function escapeAttribute(value: string): string {
   return escapeHtml(value).replace(/'/g, '&#39;');
+}
+
+function toPositiveInt(value: unknown): number | undefined {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }

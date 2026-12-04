@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "shuiyuan",
   "license": "MIT",
+  "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -32,7 +33,7 @@
     "preview:check": "node scripts/preview-check.mjs",
     "preview:capture": "node scripts/preview-check.mjs capture-code",
     "vscode:prepublish": "node esbuild.js --production",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "markdown-it": "^14.1.0",
@@ -404,7 +405,8 @@
         "shuiyuan.siteUrl": {
           "type": "string",
           "default": "https://shuiyuan.sjtu.edu.cn",
-          "description": "水源社区站点地址"
+          "scope": "application",
+          "description": "水源社区站点地址（仅 https，只能在用户设置中修改）"
         },
         "shuiyuan.postsFolder": {
           "type": "string",

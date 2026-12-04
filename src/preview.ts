@@ -5,7 +5,8 @@ import { DiscourseApi } from './api';
 import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
-import { FILE_FOLDER, IMAGE_FOLDER, ImageSource, ImageUploadCache, classifyRenderedSource } from './localImages';
+import { FILE_FOLDER, IMAGE_FOLDER, ImageSource, ImageUploadCache, classifyRenderedSource, isAttachmentPath } from './localImages';
+import { openExternalLink } from './openLink';
 import { RemoteImageCache } from './remoteImages';
 import { renderGraphvizBlocks } from './graphviz';
 import { collectImageSources, renderPostMarkdown } from './markdown';
@@ -144,7 +145,13 @@ export class PreviewManager implements vscode.Disposable {
     panel.webview.onDidReceiveMessage(async (message: { type?: string; href?: string }) => {
       if (message?.type === 'open' && typeof message.href === 'string') {
         try {
-          await vscode.env.openExternal(vscode.Uri.parse(message.href));
+          const uri = vscode.Uri.parse(message.href);
+          const docDir = this.currentDocument ? path.dirname(this.currentDocument.uri.fsPath) : undefined;
+          if (uri.scheme === 'file' && docDir && isAttachmentPath(uri.fsPath, docDir)) {
+            await vscode.env.openExternal(uri);
+          } else {
+            await openExternalLink(message.href);
+          }
         } catch (error) {
           this.log(`打开链接失败：${error instanceof Error ? error.message : String(error)}`);
         }

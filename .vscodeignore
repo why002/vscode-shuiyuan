@@ -7,5 +7,7 @@ esbuild.js
 tsconfig.json
 .gitignore
 AGENTS.md
+CONTRIBUTING.md
+resources/icon.svg
 **/*.map
 **/*.ts

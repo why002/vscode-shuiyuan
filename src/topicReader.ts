@@ -6,6 +6,7 @@ import { getSiteUrl } from './config';
 import { showApiError } from './errors';
 import { parseFrontmatter } from './frontmatter';
 import { isPostFile } from './postFile';
+import { openExternalLink } from './openLink';
 import { RemoteImageCache } from './remoteImages';
 import { createTempReplyFile } from './tempDrafts';
 import { parseTopicIdInput } from './topicLink';
@@ -185,7 +186,7 @@ export class TopicReader implements vscode.Disposable {
     }
     if (message?.type === 'open' && typeof message.href === 'string') {
       try {
-        await vscode.env.openExternal(vscode.Uri.parse(message.href));
+        await openExternalLink(message.href);
       } catch (error) {
         this.log(`打开链接失败：${error instanceof Error ? error.message : String(error)}`);
       }
