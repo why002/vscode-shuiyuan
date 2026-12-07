@@ -2,9 +2,13 @@
   "name": "vscode-shuiyuan",
   "displayName": "水源社区",
   "description": "在 VS Code 中撰写、预览、发布与更新上海交通大学水源社区主题",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "shuiyuan",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/why002/vscode-shuiyuan.git"
+  },
   "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.90.0"
@@ -33,7 +37,7 @@
     "preview:check": "node scripts/preview-check.mjs",
     "preview:capture": "node scripts/preview-check.mjs capture-code",
     "vscode:prepublish": "node esbuild.js --production",
-    "package": "vsce package --no-dependencies --allow-missing-repository"
+    "package": "vsce package --no-dependencies"
   },
   "dependencies": {
     "markdown-it": "^14.1.0",
