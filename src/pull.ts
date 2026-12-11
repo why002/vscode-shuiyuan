@@ -135,8 +135,8 @@ export class Puller {
     if (!folder) {
       throw new Error('请先打开一个工作区文件夹');
     }
-    const directory = vscode.Uri.joinPath(folder.uri, getPostsFolder());
-    await vscode.workspace.fs.createDirectory(directory);
+    const postsDir = vscode.Uri.joinPath(folder.uri, getPostsFolder());
+    const directory = (await directoryExists(postsDir)) ? postsDir : folder.uri;
 
     const base = sanitizeFileName(meta.title || `水源主题-${topicId}`);
     let fileName = base;
@@ -210,6 +210,15 @@ function normalizeRaw(raw: string | undefined): string {
 
 function metaKey(topicId: number): string {
   return `shuiyuan.topicMeta.${topicId}`;
+}
+
+async function directoryExists(uri: vscode.Uri): Promise<boolean> {
+  try {
+    const stat = await vscode.workspace.fs.stat(uri);
+    return stat.type === vscode.FileType.Directory;
+  } catch {
+    return false;
+  }
 }
 
 async function fileExists(uri: vscode.Uri): Promise<boolean> {

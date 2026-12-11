@@ -82,6 +82,9 @@ export async function findFileByTopicId(topicId: number): Promise<vscode.Uri | u
   let files: vscode.Uri[] = [];
   try {
     files = await vscode.workspace.findFiles(new vscode.RelativePattern(directory, '**/*.shuiyuan'));
+    if (directory.fsPath !== folder.uri.fsPath) {
+      files.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(folder.uri, '*.shuiyuan'))));
+    }
   } catch {
     return undefined;
   }
