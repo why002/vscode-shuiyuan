@@ -38,7 +38,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 ## 架构速览
 
 - `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` / `shuiyuan.isUnpublishedReply` / `shuiyuan.isScheduled` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏显示编辑按钮；回复草稿尚未发布时显示「发布回复」；frontmatter 含 `publish_at` 时启用「取消定时发布」）
-- `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
+- `src/auth.ts`：设备码登录（拿到设备码后自动复制到剪贴板，提示里也保留「复制设备码」按钮）、RSA 解密校验、SecretStorage、退出登录
 - `src/api.ts`：Discourse API 封装、分类/emoji 缓存、标签候选搜索（`/tags/filter/search`，按分类过滤并返回必选标签组信息）、错误归一化（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）
 - `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；标签按分类从站点获取为多选，支持搜索、必选组与最少数量提示及提交前复核，不可新建；回复草稿直接发布）；`publishScheduled` 供定时触发时无弹窗发布，发布成功后清除 `publish_at`
 - `src/schedule.ts`：定时发布（「定时发布…」「取消定时发布」「查看定时发布…」）。`publish_at`（本地时间 `YYYY-MM-DD HH:mm`）为唯一依据：激活时扫描工作区 `**/*.shuiyuan` 与扩展存储 `temp-drafts/`，保存/文件变化时刷新，每 15 秒检查到期任务并发布；触发前先移除 `publish_at` 避免重复发布；到期时未登录会提示登录或取消；启动时发现已过期的任务（超过 1 分钟宽限）询问立即发布或取消；主题在设置定时时把标题、分类、标签写入 frontmatter，回复只需 `reply_to`；有待发布任务时在状态栏常驻显示任务数（悬停查看最近任务，点击打开列表）

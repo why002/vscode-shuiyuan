@@ -117,14 +117,26 @@ export class AuthService implements vscode.Disposable {
             throw new Error('水源返回的授权信息不完整');
           }
 
+          let copied = false;
+          try {
+            await vscode.env.clipboard.writeText(userCode);
+            copied = true;
+            this.log('已将设备码复制到剪贴板');
+          } catch {
+            // 剪贴板不可用时仍可通过提示按钮复制
+          }
+
           progress.report({ message: `浏览器已打开，设备码：${userCode}` });
           try {
             await openExternalLink(verificationUri);
           } catch {
             // 打开失败时用户仍可复制设备码手动访问
           }
+          const notice = copied
+            ? `请在浏览器中完成水源授权。设备码 ${userCode} 已复制到剪贴板`
+            : `请在浏览器中完成水源授权。设备码：${userCode}`;
           void vscode.window
-            .showInformationMessage(`请在浏览器中完成水源授权。设备码：${userCode}`, '复制设备码', '重新打开浏览器')
+            .showInformationMessage(notice, '复制设备码', '重新打开浏览器')
             .then(async (choice) => {
               if (choice === '复制设备码') {
                 await vscode.env.clipboard.writeText(userCode);
