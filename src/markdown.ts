@@ -371,23 +371,18 @@ function transformBbcode(text: string): string {
 }
 
 const SPOILER_BLOCK_OPEN = '<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">';
+const SPOILER_INLINE_OPEN =
+  '<span class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">';
 
-// 单独成段的 [spoiler] 与站点一致渲染为块级容器，其余写法保持行内
-function replaceBlockSpoilers(text: string): string {
+// 块级 [spoiler] 由容器扫描处理，剩下的成对标签按行内渲染
+function replaceInlineSpoilers(text: string): string {
   if (!/\[spoiler\]/i.test(text)) {
     return text;
   }
-  return text
-    .replace(
-      /(^|\n)([ \t]*)\[spoiler\]([\s\S]*?)\[\/spoiler\](?=[ \t]*(?:\n|$))/gi,
-      (_match: string, lead: string, _indent: string, inner: string) =>
-        `${lead}\n\n${SPOILER_BLOCK_OPEN}\n\n${inner}\n\n</div>\n\n`,
-    )
-    .replace(
-      /(?<!!)\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,
-      (_match: string, inner: string) =>
-        `<span class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">${inner}</span>`,
-    );
+  return text.replace(
+    /(?<!!)\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,
+    (_match: string, inner: string) => `${SPOILER_INLINE_OPEN}${inner}</span>`,
+  );
 }
 
 function transformBbcodeText(text: string): string {
@@ -396,35 +391,53 @@ function transformBbcodeText(text: string): string {
   const withInlineCodeBbcode = protectInlineCodeBbcode(withoutInlineCode, inlineCodes);
   const codeBlocks: string[] = [];
   const withoutCode = withInlineCodeBbcode.replace(
-    /(^|\n)([ \t]*)\[code\]([\s\S]*?)\[\/code\]/gi,
-    (_match: string, lead: string, _indent: string, content: string) => {
-      const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
-      return `${lead}\u0000SYC${index}\u0000`;
+    /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[code\]([\s\S]*?)\[\/code\]/gi,
+    (_match: string, lead: string, prefix: string, content: string) => {
+      const continuation = prefixContinuation(prefix);
+      const marker = prefixMarker(prefix);
+      const source = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
+      const index = codeBlocks.push(toCodeFence(source, continuation)) - 1;
+      return `${lead}${marker ? `${marker}\n` : ''}\u0000SYC${index}\u0000`;
     },
   );
   const graphvizBlocks: string[] = [];
   const withoutGraphviz = withoutCode.replace(
-    /(^|\n)([ \t]*)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
-    (_match: string, lead: string, _indent: string, content: string) => {
-      const index = graphvizBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
-      return `${lead}\u0000GVZ${index}\u0000`;
+    /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
+    (_match: string, lead: string, prefix: string, content: string) => {
+      const continuation = prefixContinuation(prefix);
+      const marker = prefixMarker(prefix);
+      const source = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
+      const html = wrapBlockHtml(toGraphvizPlaceholder(source), continuation);
+      const index = graphvizBlocks.push(html) - 1;
+      return `${lead}${marker ? `${marker}\n` : ''}\u0000GVZ${index}\u0000`;
     },
   );
-  const transformed = transformContainerTags(
-    replaceBlockSpoilers(
+  const transformed = replaceInlineSpoilers(
+    transformContainerTags(
       withoutGraphviz
         .replace(
-          /(^|\n)([ \t]*)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi,
-          (_match: string, lead: string, _indent: string, attrs: string, body: string) =>
-            `${lead}${renderPoll(attrs, body)}`,
+          /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi,
+          (_match: string, lead: string, prefix: string, attrs: string, body: string) => {
+            const continuation = prefixContinuation(prefix);
+            const marker = prefixMarker(prefix);
+            const source = stripContinuation(body, continuation);
+            const html = wrapBlockHtml(renderPoll(attrs, source), continuation);
+            return `${lead}${marker ? `${marker}\n` : ''}${html}`;
+          },
         )
         .replace(
-          /(^|\n)([ \t]*)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi,
-          (match: string, lead: string, _indent: string, attrs: string, inner: string) => {
+          /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi,
+          (match: string, lead: string, prefix: string, attrs: string, inner: string) => {
             if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
               return match;
             }
-            return `${lead}${renderImageCarousel(inner) ?? match}`;
+            const carousel = renderImageCarousel(inner);
+            if (!carousel) {
+              return match;
+            }
+            const marker = prefixMarker(prefix);
+            const html = wrapBlockHtml(carousel, prefixContinuation(prefix));
+            return `${lead}${marker ? `${marker}\n` : ''}${html}`;
           },
         ),
     ),
@@ -434,12 +447,8 @@ function transformBbcodeText(text: string): string {
     .join('\n');
   // 行内 [code] 与块级 [code] 分开处理，其余代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写
   return transformed
-    .replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) =>
-      toCodeFence(codeBlocks[Number(index)]),
-    )
-    .replace(/\u0000GVZ(\d+)\u0000/g, (_match: string, index: string) =>
-      toGraphvizPlaceholder(graphvizBlocks[Number(index)]),
-    )
+    .replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) => codeBlocks[Number(index)])
+    .replace(/\u0000GVZ(\d+)\u0000/g, (_match: string, index: string) => graphvizBlocks[Number(index)])
     .replace(/\u0000ICD(\d+)\u0000/g, (_match: string, index: string) => inlineCodes[Number(index)]);
 }
 
@@ -451,7 +460,7 @@ function protectInlineCodeBbcode(text: string, spans: string[]): string {
   return text
     .split('\n')
     .map((line) => {
-      const startsBlock = /^[ \t]*\[code\]/i.test(line);
+      const startsBlock = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\[code\]/i.test(line);
       const endsBlock = /\[\/code\][ \t]*$/i.test(line);
       if (startsBlock && (!/\[\/code\]/i.test(line) || endsBlock)) {
         return line;
@@ -530,16 +539,26 @@ function findClosingBackticks(text: string, from: number, runLength: number): nu
 }
 
 function toGraphvizPlaceholder(source: string): string {
-  return `\n\n<div class="graphviz-wrapper"><div class="graphviz-diagram"><pre class="graphviz-source">${escapeHtml(source)}</pre></div></div>\n\n`;
+  const escaped = escapeHtml(source).replace(/\n/g, '&#10;');
+  return `\n\n<div class="graphviz-wrapper"><div class="graphviz-diagram"><pre class="graphviz-source">${escaped}</pre></div></div>\n\n`;
 }
 
-function toCodeFence(content: string): string {
+function codeFenceFor(content: string): string {
   let maxRun = 0;
   for (const run of content.match(/`+/g) ?? []) {
     maxRun = Math.max(maxRun, run.length);
   }
-  const fence = '`'.repeat(Math.max(3, maxRun + 1));
-  return `\n\n${fence}\n${content}\n${fence}\n\n`;
+  return '`'.repeat(Math.max(3, maxRun + 1));
+}
+
+function toCodeFence(content: string, continuation = ''): string {
+  const fence = codeFenceFor(content);
+  if (!continuation) {
+    return `\n\n${fence}\n${content}\n${fence}\n\n`;
+  }
+  return `${[fence, ...content.split('\n'), fence]
+    .map((line) => continuation + line)
+    .join('\n')}\n\n`;
 }
 
 interface ContainerSpec {
@@ -555,23 +574,110 @@ const CONTAINERS: Record<string, ContainerSpec> = {
   indent: { open: () => '\n\n<blockquote class="indent">\n\n', close: '\n\n</blockquote>\n\n' },
   grid: { open: () => '\n\n<div class="bbcode-grid">\n\n', close: '\n\n</div>\n\n' },
   wrap: { open: wrapOpenHtml, close: '\n\n</div>\n\n' },
+  spoiler: { open: () => `\n\n${SPOILER_BLOCK_OPEN}\n\n`, close: '\n\n</div>\n\n' },
 };
 
-const CONTAINER_TAG_RE = /\[\/?(quote|details|center|excerpt|indent|grid|wrap)([^\]]*)\]/gi;
+const CONTAINER_TAG_RE = /\[\/?(quote|details|center|excerpt|indent|grid|wrap|spoiler)([^\]]*)\]/gi;
 
-// 容器标签只认行首的开标签：站点把这些 BBCode 注册为块级规则，行内写法按原样保留
+interface ContainerFrame {
+  name: string;
+  active: boolean;
+  continuation: string;
+}
+
+// 容器标签只有出现在「块内容起点」（行首，或 `>` / 列表符号之后）才开启块级，
+// 站点用 markdown-it 的块级规则解析这些标签；行内写法按原样保留
 function transformContainerTags(text: string): string {
-  if (!/\[(?:quote|details|center|excerpt|indent|grid|wrap)(?:[=\s\]]|$)/i.test(text)) {
+  if (!/\[(?:quote|details|center|excerpt|indent|grid|wrap|spoiler)(?:[=\s\]]|$)/i.test(text)) {
     return text;
   }
-  const stack: { name: string; active: boolean }[] = [];
+  const stack: ContainerFrame[] = [];
   return text
     .split('\n')
     .map((line) => transformContainerLine(line, stack))
     .join('\n');
 }
 
-function transformContainerLine(line: string, stack: { name: string; active: boolean }[]): string {
+function blockContinuation(line: string, index: number): string | undefined {
+  const before = line.slice(0, index);
+  if (/^[ \t]*$/.test(before)) {
+    return '';
+  }
+  const quote = /^[ \t]*(?:>[ \t]*)+$/.exec(before);
+  if (quote) {
+    return quote[0];
+  }
+  const list = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+$/.exec(before);
+  if (list) {
+    return ' '.repeat(before.length);
+  }
+  const quoteThenList = /^([ \t]*(?:>[ \t]*)+)((?:[-*+]|\d{1,9}[.)])[ \t]+)$/.exec(before);
+  if (quoteThenList) {
+    return quoteThenList[1] + ' '.repeat(quoteThenList[2].length);
+  }
+  const listThenQuote = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)((?:>[ \t]*)+)$/.exec(before);
+  if (listThenQuote) {
+    return ' '.repeat(listThenQuote[1].length) + listThenQuote[2];
+  }
+  return undefined;
+}
+
+function prefixContinuation(prefix: string): string {
+  return blockContinuation(prefix, prefix.length) ?? '';
+}
+
+// 列表符号本身要保留（否则代码块/图表会脱离列表项），引用符号由续行前缀补上
+function prefixMarker(prefix: string): string {
+  if (/^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d{1,9}[.)])[ \t]+$/.test(prefix)) {
+    return prefix;
+  }
+  return '';
+}
+
+// 块级内容行自带 `>` / 缩进，取内容时按续行前缀剥掉
+function stripContinuation(content: string, continuation: string): string {
+  if (!continuation) {
+    return content;
+  }
+  const quoted = continuation.includes('>');
+  return content
+    .split('\n')
+    .map((line) => {
+      if (quoted) {
+        return line.replace(/^[ \t]*(?:>[ \t]?)+/, '');
+      }
+      let cut = 0;
+      while (cut < continuation.length && line[cut] === ' ') {
+        cut += 1;
+      }
+      return line.slice(cut);
+    })
+    .join('\n');
+}
+
+function wrapInjected(html: string, continuation: string): string {
+  if (!continuation) {
+    return html;
+  }
+  const body = html.replace(/^\n+/, '');
+  return `\n${body
+    .split('\n')
+    .map((line) => continuation + line)
+    .join('\n')}`;
+}
+
+function wrapBlockHtml(html: string, continuation: string): string {
+  if (!continuation) {
+    return html;
+  }
+  return html
+    .replace(/^\n+/, '')
+    .split('\n')
+    .map((line) => continuation + line)
+    .join('\n');
+}
+
+function transformContainerLine(line: string, stack: ContainerFrame[]): string {
   const re = new RegExp(CONTAINER_TAG_RE.source, 'gi');
   let result = '';
   let cursor = 0;
@@ -592,15 +698,22 @@ function transformContainerLine(line: string, stack: { name: string; active: boo
       const top = stack[stack.length - 1];
       if (top && top.name === name) {
         stack.pop();
-        result += top.active ? spec.close : tagText;
+        result += top.active ? wrapInjected(spec.close, top.continuation) : tagText;
       } else {
         result += tagText;
       }
       continue;
     }
-    const atLineStart = /^[ \t]*$/.test(line.slice(0, match.index));
-    stack.push({ name, active: atLineStart });
-    result += atLineStart ? spec.open(attrs) : tagText;
+    let continuation = blockContinuation(line, match.index);
+    if (continuation !== undefined && name === 'spoiler') {
+      const rest = line.slice(match.index + tagText.length);
+      const closeAt = rest.search(/\[\/spoiler\]/i);
+      if (closeAt !== -1 && !/^\[\/spoiler\][ \t]*$/i.test(rest.slice(closeAt))) {
+        continuation = undefined;
+      }
+    }
+    stack.push({ name, active: continuation !== undefined, continuation: continuation ?? '' });
+    result += continuation === undefined ? tagText : wrapInjected(spec.open(attrs), continuation);
   }
   result += line.slice(cursor);
   // 行内（未激活）的开标签只在同一行内配对，避免影响后续行
