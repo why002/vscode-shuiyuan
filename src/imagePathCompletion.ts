@@ -11,7 +11,7 @@ import {
 import type { InsertedAttachment } from './localImages';
 
 const COPY_COMMAND_ID = 'shuiyuan.copyCompletionImage';
-const WORKSPACE_IMAGE_PATTERN = '**/*.{png,jpg,jpeg,gif,webp}';
+const WORKSPACE_IMAGE_PATTERN = '**/*.{png,jpg,jpeg,gif,webp,svg}';
 const WORKSPACE_IMAGE_EXCLUDE = '**/{node_modules,.git,dist,out,.vscode-test}/**';
 const WORKSPACE_IMAGE_LIMIT = 200;
 

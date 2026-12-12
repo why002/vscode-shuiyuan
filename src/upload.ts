@@ -27,7 +27,7 @@ export async function insertImageCommand(): Promise<void> {
     canSelectMany: false,
     openLabel: '插入',
     filters: {
-      图片: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+      图片: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
       所有文件: ['*'],
     },
   });
@@ -38,7 +38,7 @@ export async function insertImageCommand(): Promise<void> {
   const source = picked[0];
   const extension = path.extname(source.fsPath).slice(1).toLowerCase();
   if (!IMAGE_MIME_BY_EXTENSION[extension]) {
-    await vscode.window.showErrorMessage('仅支持 png/jpg/jpeg/gif/webp 格式的图片');
+    await vscode.window.showErrorMessage('仅支持 png/jpg/jpeg/gif/webp/svg 格式的图片');
     return;
   }
 
