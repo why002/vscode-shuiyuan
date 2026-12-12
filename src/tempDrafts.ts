@@ -6,7 +6,7 @@ import { sanitizeFileName } from './postFile';
 
 const TEMP_ROOT = 'temp-drafts';
 
-function tempRoot(context: vscode.ExtensionContext): vscode.Uri {
+export function getTempDraftsRoot(context: vscode.ExtensionContext): vscode.Uri {
   // globalStorageUri 是 vscode-userdata: 协议，直接打开会得到 vscode-userdata 文档，
   // 而帖子相关功能只认 file:，因此转换为 file: URI 再使用
   return vscode.Uri.file(path.join(context.globalStorageUri.fsPath, TEMP_ROOT));
@@ -21,7 +21,7 @@ export function isTempDraft(context: vscode.ExtensionContext, uri: vscode.Uri): 
   if (uri.scheme !== 'file' && uri.scheme !== 'vscode-userdata') {
     return false;
   }
-  const relative = path.relative(normalizePath(tempRoot(context).fsPath), normalizePath(uri.fsPath));
+  const relative = path.relative(normalizePath(getTempDraftsRoot(context).fsPath), normalizePath(uri.fsPath));
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
@@ -62,7 +62,7 @@ async function createTempDraftFile(
   viewColumn?: vscode.ViewColumn,
 ): Promise<vscode.TextDocument> {
   const draftDir = vscode.Uri.joinPath(
-    tempRoot(context),
+    getTempDraftsRoot(context),
     `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`,
   );
   await vscode.workspace.fs.createDirectory(draftDir);

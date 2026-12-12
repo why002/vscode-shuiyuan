@@ -33,13 +33,15 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 10. **代码风格**：保持精简，不写无意义注释；不做与当前任务无关的重构；新增依赖前先确认必要性。
 11. **不要写入用户个人信息**：示例、文档、注释和提交内容中不得出现用户的真实水源用户名或个人账号；`@提及` 示例使用 `@discobot` 这类站点内置机器人占位。
 12. **图片/文件工作流**：插入图片复制到帖子同目录 `image/`、插入文件复制到 `file/`，正文插入相对链接（图片 `![](image/…)`，文件 `[文件名](file/…)`）；发布/更新时按内容 sha256 缓存上传，发送内容与成功后写回的链接使用 `upload://`；任一张图片或文件校验/上传失败都要中止发布并给出中文提示（含行号）；发布成功后清理当前帖子 `image/`、`file/` 中未被工作区内任何 `.shuiyuan` 引用的图片/文件（移入回收站，失败跳过）。
+13. **定时发布以文件为准**：定时时间写在 frontmatter 的 `publish_at`（本地时间 `YYYY-MM-DD HH:mm`），扩展激活时扫描工作区与临时草稿目录并在运行期间轮询触发；触发前先移除 `publish_at`（保证只发布一次），任何一次发布成功（含手动发布）也会移除该键。主题的定时发布在设置时就把标题、分类、标签写入 frontmatter，触发时不再弹窗；到点时未登录则提示登录或取消，不丢弃任务。VS Code 未运行时无法发布（状态栏常驻任务数提醒；VS Code 无关闭前事件，无法拦截关闭），下次启动会询问补发或取消。定时发布失败（未登录、无法清除定时标记、发布接口报错等）只在 VS Code 内提示，不再调用系统通知（系统通知需要额外权限，已移除）。
 
 ## 架构速览
 
-- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` / `shuiyuan.isUnpublishedReply` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏显示编辑按钮；回复草稿尚未发布时显示「发布回复」）
+- `src/extension.ts`：激活、命令注册、维护 `shuiyuan.isPostFile` / `shuiyuan.hasLinkedPost` / `shuiyuan.isUnpublishedReply` / `shuiyuan.isScheduled` 上下文键（文件头部有 `reply_to`/`topic_id`/`post_id`/`url` 关联时，标题栏显示编辑按钮；回复草稿尚未发布时显示「发布回复」；frontmatter 含 `publish_at` 时启用「取消定时发布」）
 - `src/auth.ts`：设备码登录、RSA 解密校验、SecretStorage、退出登录
 - `src/api.ts`：Discourse API 封装、分类/emoji 缓存、标签候选搜索（`/tags/filter/search`，按分类过滤并返回必选标签组信息）、错误归一化（含内置短码别名表 `src/emoji-aliases.json`，数据来自 discourse-emojis，MIT）
-- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；标签按分类从站点获取为多选，支持搜索、必选组与最少数量提示及提交前复核，不可新建；回复草稿直接发布）
+- `src/publish.ts` + `src/publishDialog.ts`：发布/更新编排与 Webview 设置窗口（主题弹窗；标签按分类从站点获取为多选，支持搜索、必选组与最少数量提示及提交前复核，不可新建；回复草稿直接发布）；`publishScheduled` 供定时触发时无弹窗发布，发布成功后清除 `publish_at`
+- `src/schedule.ts`：定时发布（「定时发布…」「取消定时发布」「查看定时发布…」）。`publish_at`（本地时间 `YYYY-MM-DD HH:mm`）为唯一依据：激活时扫描工作区 `**/*.shuiyuan` 与扩展存储 `temp-drafts/`，保存/文件变化时刷新，每 15 秒检查到期任务并发布；触发前先移除 `publish_at` 避免重复发布；到期时未登录会提示登录或取消；启动时发现已过期的任务（超过 1 分钟宽限）询问立即发布或取消；主题在设置定时时把标题、分类、标签写入 frontmatter，回复只需 `reply_to`；有待发布任务时在状态栏常驻显示任务数（悬停查看最近任务，点击打开列表）
 - `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿；「临时回复主题…」直接创建临时草稿
 - `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；草稿以 `file:` URI 打开（`globalStorageUri` 是 `vscode-userdata:`，直接打开会导致帖子功能不识别）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
 - `src/topicReader.ts` + `media/topicReader.css/js`：内置主题浏览 Webview（「浏览水源主题…」），用 `/t/{id}.json?page=N` 拉取 cooked HTML 与楼层信息，复用预览样式与 MathJax；底部固定栏的「回复主题」按钮创建整帖回复草稿，每层帖子的「回复」按钮创建该楼层回复草稿（frontmatter 写入 `reply_to_post_number`），回复草稿在阅读器对侧的编辑器组打开（保留阅读器可见），发布回复成功后若阅读器正显示该主题会自动刷新并定位到新楼层；阅读器可见时每 30 秒自动刷新当前视口内楼层所在的页（滚动时也会触发，每页 25 秒节流，内容变化才重绘并保持滚动位置），之前已翻到底时自动补上新增页；滚动到底部自动加载下一页，滚动到顶部自动加载上一页（跳到中间页后也会按需补齐两端，预置内容时保持滚动位置），支持分页加载、按楼层号跳转与一键跳到最后一楼（按首页楼层数估算每页大小换算页码，删除楼层造成的偏移会向后补页）与跳转浏览器。站点启用 secure uploads，`/secure-uploads/`（以及重定向到它的 `/uploads/short-url/`）图片在 Webview 中无登录 Cookie 无法直接加载，楼层图片由 Webview 按需（IntersectionObserver）请求扩展宿主用 API Key 下载，按 URL 的 sha256 缓存到扩展全局存储 `topic-images/`（`src/remoteImages.ts` 共用缓存）后用 `asWebviewUri` 回填；下载串行限速以避开约 60 次/分钟的限流
@@ -77,6 +79,7 @@ tags: [标签1, 标签2]
 topic_id: 12345        # 首次发布后自动写入
 post_id: 67890         # 首次发布后自动写入
 url: https://shuiyuan.sjtu.edu.cn/t/12345
+publish_at: 2026-12-12 08:00  # 定时发布时间（本地时间），到点自动发布，触发前自动移除
 ---
 正文 Markdown……
 ```
@@ -111,6 +114,7 @@ url: https://shuiyuan.sjtu.edu.cn/t/xxx/12345/12
 
 ## 已知限制与 Roadmap
 
+- 定时发布只在 VS Code 运行期间执行（扩展宿主在运行即可，窗口无需保持聚焦）：到点时若 VS Code 未运行，下次启动会询问立即发布或取消；系统休眠时会在唤醒后补发。触发前会先移除 `publish_at`，若发布会失败（网络、权限等），需要重新设置定时发布。定时发布支持新主题、更新与回复；主题的标题、分类、标签在设置定时时写入 frontmatter，之后修改这些值会影响触发时的发布。
 - 回帖已支持：回复草稿用 `reply_to` 关联目标主题，发布/更新走 `/posts.json` 与 `PUT /posts/{post_id}.json`。主题浏览页每层楼层的「回复」支持回复指定楼层（`reply_to_post_number`）；「回复主题…」命令仍为整帖回复。暂不支持引用（quote）某一楼层。
 - 预览为本地 markdown-it 渲染，与网页存在差异：不支持 onebox 卡片、hashtag、代码语法高亮；BBCode 支持 `[quote]`、`[spoiler]`、`[details]`、`[excerpt]`、`[center]`、`[indent]`、`[grid]`、`[graphviz]`、`[poll]`（静态展示，不可投票）、`[wrap]`、`[date]`/`[date-range]` 及行内 `[b][i][u][s][small][color][size][code][url][email][img]`；站点不支持 `[sub][sup][del][ins][mark][hr][math]` 与排版类标签（`[left][right][justify][floatl][floatr]`）。`[graphviz]` 用随扩展附带的 viz.js（Graphviz 2.40.1）在扩展宿主渲染为 SVG，仅在正文出现图表时加载引擎，渲染失败显示错误与源码；站点 Graphviz 与本地版本不同，输出可能有细微差异。排版按站点实测计算样式对齐（16px Arial/1.5、标题 1.5157/1.3195/1.1487/1/0.8706/0.7579em、引用块 `#f9f9f9` + 4.6667px 左条、代码块 `#f2f2f2` 12px、表格仅横线分隔等）；站点会剥离 `<u>`/`<cite>`/`<dfn>`/`<q>`/`<var>`/`<samp>`/`<tt>`/`<font>`/`<center>`（保留文字），预览同样剥离，`<mark>`/`<del>`/`<ins>`/`<kbd>`/`<big>`/`<small>`/`<abbr>`/`<sup>`/`<sub>` 保留并按站点样式显示；脚注只在正文显示上标引用（悬停查看内容），文末脚注列表与站点一致隐藏；`[date]` 默认显示按 `timezone` 本地化的中文日期，悬停显示带星期与时区的完整日期时间。
 - Discourse Math 公式支持 `$…$`、`\(…\)`（行内，不能换行）与 `$$…$$`（独占一行或 `$$` 单独成行）、`\[…\]`（块级），行内 `$` 采用与站点插件相同的边界启发式（空格/标点/中文标点旁才生效，`20$`、`$5 and $6` 不渲染），frontmatter、代码块、行内代码、`[code]` 与转义 `\$` 内不解析；`[math]` BBCode 与 ASCIIMath `%…%` 站点不支持，预览同样不处理。预览用随扩展附带的 MathJax 4.1.3（与站点同版本，HTML/CHTML 输出，字体随扩展离线附带）在 Webview 内渲染，渲染方式与站点插件一致（`startup.typeset: false`，隐藏原文后 typeset `\(…\)`/`\[…\]` 包裹的包装元素），排版基本一致，语法错误按 MathJax 默认样式以红字显示。编辑器内 LaTeX 补全仅在公式区域内触发。

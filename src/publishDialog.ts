@@ -21,6 +21,8 @@ export interface PublishDialogOptions {
   categories: CategoryChoice[];
   defaults: { title: string; categoryId?: number; tags: string[] };
   allowKeepCategory: boolean;
+  mode?: 'publish' | 'schedule';
+  scheduledAt?: string;
   searchTags(query: TagSearchQuery): Promise<TagSearchResult>;
   onSubmit(values: PublishFormValues): Promise<void>;
   onDispose(): void;
@@ -32,9 +34,11 @@ export class PublishDialog implements vscode.Disposable {
   private disposed = false;
 
   constructor(private readonly options: PublishDialogOptions) {
+    const action = options.mode === 'schedule' ? '定时发布设置' : '发布设置';
+    const target = options.isUpdate ? `更新 #${options.topicId}` : '新主题';
     this.panel = vscode.window.createWebviewPanel(
       'shuiyuan.publishDialog',
-      options.isUpdate ? `水源发布设置（更新 #${options.topicId}）` : '水源发布设置（新主题）',
+      `水源${action}（${target}）`,
       { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
       { enableScripts: true, retainContextWhenHidden: false },
     );
@@ -192,8 +196,13 @@ export class PublishDialog implements vscode.Disposable {
         .join('');
 
     const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${this.nonce}';`;
-    const actionLabel = isUpdate ? '更新' : '发布';
-    const status = isUpdate ? `更新主题 #${topicId}` : '发布新主题';
+    const scheduling = this.options.mode === 'schedule';
+    const actionLabel = scheduling ? '定时发布' : isUpdate ? '更新' : '发布';
+    const status = scheduling
+      ? `将于 ${escapeHtml(this.options.scheduledAt ?? '')} 自动发布（需保持 VS Code 运行）`
+      : isUpdate
+        ? `更新主题 #${topicId}`
+        : '发布新主题';
 
     const escapeJson = (value: unknown): string => JSON.stringify(value).replace(/</g, '\\u003c');
     const defaultCategoryIdJson = escapeJson(defaults.categoryId ?? null);
@@ -293,7 +302,7 @@ export class PublishDialog implements vscode.Disposable {
 </head>
 <body>
 <div class="card">
-  <h1>${isUpdate ? '更新水源主题' : '发布水源主题'}</h1>
+  <h1>${scheduling ? '定时发布水源主题' : isUpdate ? '更新水源主题' : '发布水源主题'}</h1>
   <div class="status">${status}</div>
   <form id="publish-form">
     <div class="field">
@@ -313,10 +322,10 @@ export class PublishDialog implements vscode.Disposable {
       <div class="hint">标签候选按所选分类从水源获取，不能新建标签，可留空。</div>
     </div>
     <div id="error" class="error" role="alert"></div>
-    <div id="success" class="success" hidden>已提交，窗口即将关闭…</div>
+    <div id="success" class="success" hidden>${scheduling ? '已设置定时发布，窗口即将关闭…' : '已提交，窗口即将关闭…'}</div>
     <div class="buttons">
       <button type="button" id="cancel" class="secondary">取消</button>
-      <button type="submit" id="submit" class="primary" data-label="${actionLabel}">${actionLabel}</button>
+      <button type="submit" id="submit" class="primary" data-label="${actionLabel}" data-busy="${scheduling ? '正在设置…' : '发布中…'}">${actionLabel}</button>
     </div>
   </form>
 </div>
@@ -534,7 +543,7 @@ export class PublishDialog implements vscode.Disposable {
       } else if (data.type === 'state') {
         const busy = Boolean(data.busy);
         submitBtn.disabled = busy;
-        submitBtn.textContent = busy ? '发布中…' : submitBtn.dataset.label;
+        submitBtn.textContent = busy ? submitBtn.dataset.busy || '发布中…' : submitBtn.dataset.label;
         if (data.success) {
           successEl.hidden = false;
           submitBtn.disabled = true;

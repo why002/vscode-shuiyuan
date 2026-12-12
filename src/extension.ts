@@ -17,6 +17,7 @@ import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
 import { replyToTopicCommand, tempReplyToTopicCommand } from './reply';
+import { PublishScheduler } from './schedule';
 import { StatusBar } from './statusBar';
 import { registerTagHighlight } from './tagHighlight';
 import { createTempTopicFile } from './tempDrafts';
@@ -34,12 +35,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     let isPost = false;
     let linked = false;
     let unpublishedReply = false;
+    let scheduled = false;
     if (editor) {
       try {
         isPost = await isPostFile(editor.document);
         if (isPost) {
           const data = parseFrontmatter(editor.document.getText()).data;
           linked = hasPostLinkage(data);
+          scheduled = data.publish_at !== undefined && data.publish_at !== null;
           const replyTo = Number(data.reply_to);
           const postId = Number(data.post_id);
           unpublishedReply =
@@ -49,11 +52,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         isPost = false;
         linked = false;
         unpublishedReply = false;
+        scheduled = false;
       }
     }
     await vscode.commands.executeCommand('setContext', 'shuiyuan.isPostFile', isPost);
     await vscode.commands.executeCommand('setContext', 'shuiyuan.hasLinkedPost', linked);
     await vscode.commands.executeCommand('setContext', 'shuiyuan.isUnpublishedReply', unpublishedReply);
+    await vscode.commands.executeCommand('setContext', 'shuiyuan.isScheduled', scheduled);
   };
   await refreshContext();
 
@@ -61,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await auth.initialize();
   const api = new DiscourseApi(getSiteUrl, auth, log);
   const publisher = new Publisher(context, auth, api, log);
+  const scheduler = new PublishScheduler(context, auth, api, publisher, log);
   const puller = new Puller(context, auth, api, log);
   const preview = new PreviewManager(context, api, auth, log);
   const topicReader = new TopicReader(context, auth, api, log);
@@ -121,6 +127,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.publish', (arg?: unknown) => publisher.publish(arg)),
     vscode.commands.registerCommand('shuiyuan.publishReply', (arg?: unknown) => publisher.publish(arg)),
     vscode.commands.registerCommand('shuiyuan.editPost', (arg?: unknown) => publisher.publish(arg)),
+    vscode.commands.registerCommand('shuiyuan.schedulePublish', (arg?: unknown) => scheduler.scheduleCommand(arg)),
+    vscode.commands.registerCommand('shuiyuan.cancelScheduledPublish', (arg?: unknown) => scheduler.cancelCommand(arg)),
+    vscode.commands.registerCommand('shuiyuan.listScheduledPublish', () => scheduler.listCommand()),
     vscode.commands.registerCommand('shuiyuan.preview', (arg?: unknown) => preview.show(arg)),
     vscode.commands.registerCommand('shuiyuan.pullMine', () => puller.pullMine()),
     vscode.commands.registerCommand('shuiyuan.pullFromLink', () => puller.pullFromLink()),
@@ -169,8 +178,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     preview,
     topicReader,
     emojiPanel,
+    scheduler,
   );
 
+  void scheduler.start();
   await refreshContext();
 }
 
@@ -310,6 +321,8 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(reply) 回复主题…', action: 'shuiyuan.replyTopic' },
     { label: '$(reply) 临时回复主题…', action: 'shuiyuan.tempReply' },
     { label: '$(cloud-upload) 发布 / 更新当前帖子', action: 'shuiyuan.publish' },
+    { label: '$(clock) 定时发布…', action: 'shuiyuan.schedulePublish' },
+    { label: '$(clock) 查看定时发布…', action: 'shuiyuan.listScheduledPublish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
     { label: '$(smiley) 插入表情…', action: 'shuiyuan.insertEmoji' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },

@@ -146,6 +146,21 @@
         }
       },
       {
+        "command": "shuiyuan.schedulePublish",
+        "title": "定时发布…",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.cancelScheduledPublish",
+        "title": "取消定时发布",
+        "category": "水源"
+      },
+      {
+        "command": "shuiyuan.listScheduledPublish",
+        "title": "查看定时发布…",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.editPost",
         "title": "编辑帖子",
         "category": "水源",
@@ -251,6 +266,14 @@
           "when": "shuiyuan.isPostFile"
         },
         {
+          "command": "shuiyuan.schedulePublish",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.cancelScheduledPublish",
+          "when": "shuiyuan.isScheduled"
+        },
+        {
           "command": "shuiyuan.preview",
           "when": "shuiyuan.isPostFile"
         },
@@ -338,6 +361,16 @@
           "group": "shuiyuan@2"
         },
         {
+          "command": "shuiyuan.schedulePublish",
+          "when": "shuiyuan.isPostFile",
+          "group": "shuiyuan@2"
+        },
+        {
+          "command": "shuiyuan.cancelScheduledPublish",
+          "when": "shuiyuan.isPostFile && shuiyuan.isScheduled",
+          "group": "shuiyuan@2"
+        },
+        {
           "command": "shuiyuan.uploadImage",
           "when": "shuiyuan.isPostFile",
           "group": "shuiyuan@3"
@@ -363,6 +396,11 @@
           "command": "shuiyuan.publish",
           "when": "resourceExtname == .shuiyuan",
           "group": "shuiyuan@1"
+        },
+        {
+          "command": "shuiyuan.schedulePublish",
+          "when": "resourceExtname == .shuiyuan",
+          "group": "shuiyuan@2"
         }
       ]
     },
