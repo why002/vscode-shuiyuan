@@ -14,9 +14,20 @@ const CHECK_INTERVAL_MS = 15_000;
 const OVERDUE_GRACE_MS = 60_000;
 
 interface ScheduleEntry {
+  key: string;
   uri: vscode.Uri;
   when: number;
   title: string;
+}
+
+// 同一个文件可能以不同的 URI 形式出现（文件监听事件与文档 URI 在大小写、协议上的差异），
+// 任务一律按规范化后的本地路径作为身份，避免同一文件出现两个任务、取消时只清掉其中一个。
+function entryKey(uri: vscode.Uri): string {
+  if (uri.scheme === 'file' || uri.scheme === 'vscode-userdata') {
+    const resolved = path.resolve(uri.fsPath);
+    return `file:${process.platform === 'win32' ? resolved.toLowerCase() : resolved}`;
+  }
+  return uri.toString();
 }
 
 // publish_at 使用本地时间字符串（YYYY-MM-DD HH:mm），与 frontmatter 中手写的形式一致。
@@ -99,6 +110,7 @@ export class PublishScheduler implements vscode.Disposable {
   private readonly asked = new Set<string>();
   private readonly failed = new Set<string>();
   private readonly firing = new Set<string>();
+  private readonly reportedUriForms = new Set<string>();
   private readonly statusItem: vscode.StatusBarItem;
   private timer?: ReturnType<typeof setInterval>;
   private scheduleDialog?: PublishDialog;
@@ -393,10 +405,10 @@ export class PublishScheduler implements vscode.Disposable {
   private async handleOverdue(): Promise<void> {
     const now = Date.now();
     const overdue = [...this.entries.values()]
-      .filter((entry) => entry.when <= now - OVERDUE_GRACE_MS && !this.asked.has(entry.uri.toString()))
+      .filter((entry) => entry.when <= now - OVERDUE_GRACE_MS && !this.asked.has(entry.key))
       .sort((a, b) => a.when - b.when);
     for (const entry of overdue) {
-      const key = entry.uri.toString();
+      const key = entry.key;
       this.asked.add(key);
       const choice = await vscode.window.showWarningMessage(
         `「${entry.title}」的定时发布时间（${formatPublishAt(entry.when)}）已过，是否现在发布？`,
@@ -420,17 +432,14 @@ export class PublishScheduler implements vscode.Disposable {
       const now = Date.now();
       const due = [...this.entries.values()]
         .filter(
-          (entry) =>
-            entry.when <= now &&
-            !this.asked.has(entry.uri.toString()) &&
-            !this.failed.has(entry.uri.toString()),
+          (entry) => entry.when <= now && !this.asked.has(entry.key) && !this.failed.has(entry.key),
         )
         .sort((a, b) => a.when - b.when);
       for (const entry of due) {
         try {
           await this.fire(entry);
         } catch (error) {
-          this.failed.add(entry.uri.toString());
+          this.failed.add(entry.key);
           this.log(`定时发布执行异常：${error instanceof Error ? error.message : String(error)}`);
         }
       }
@@ -440,7 +449,7 @@ export class PublishScheduler implements vscode.Disposable {
   }
 
   private async fire(entry: ScheduleEntry, force = false): Promise<void> {
-    const key = entry.uri.toString();
+    const key = entry.key;
     if (this.firing.has(key)) {
       return;
     }
@@ -472,7 +481,7 @@ export class PublishScheduler implements vscode.Disposable {
         return;
       }
       if (!force && when > Date.now() + 1000) {
-        this.entries.set(key, { uri: entry.uri, when, title: entryTitle(parsed.data, entry.uri) });
+        this.entries.set(key, { key, uri: entry.uri, when, title: entryTitle(parsed.data, entry.uri) });
         this.renderStatus();
         return;
       }
@@ -529,7 +538,7 @@ export class PublishScheduler implements vscode.Disposable {
   }
 
   private async refresh(uri: vscode.Uri): Promise<void> {
-    const key = uri.toString();
+    const key = entryKey(uri);
     if (this.firing.has(key)) {
       return;
     }
@@ -550,7 +559,15 @@ export class PublishScheduler implements vscode.Disposable {
           this.asked.delete(key);
           return;
         }
-        this.entries.set(key, { uri, when, title: entryTitle(parsed.data, uri) });
+        const previous = this.entries.get(key);
+        if (previous && previous.uri.toString() !== uri.toString()) {
+          const forms = `${previous.uri.toString()} | ${uri.toString()}`;
+          if (!this.reportedUriForms.has(forms)) {
+            this.reportedUriForms.add(forms);
+            this.log(`定时发布：同一文件出现两种 URI 形式，已按路径合并：${forms}`);
+          }
+        }
+        this.entries.set(key, { key, uri, when, title: entryTitle(parsed.data, uri) });
         if (when > Date.now()) {
           this.asked.delete(key);
           this.failed.delete(key);
@@ -564,7 +581,7 @@ export class PublishScheduler implements vscode.Disposable {
   }
 
   private forget(uri: vscode.Uri): void {
-    const key = uri.toString();
+    const key = entryKey(uri);
     this.entries.delete(key);
     this.asked.delete(key);
     this.failed.delete(key);
