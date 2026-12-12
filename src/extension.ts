@@ -10,6 +10,7 @@ import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { registerHtmlCompletion } from './htmlCompletion';
 import { ShuiyuanImageDropProvider } from './imageDrop';
+import { registerImagePathCompletion } from './imagePathCompletion';
 import { registerLatexCompletion } from './latexCompletion';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
 import { createNewTopicFile, hasPostLinkage, isPostFile, resolveDocument } from './postFile';
@@ -88,6 +89,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     registerEmojiCompletion(api, auth, log),
     registerBbcodeCompletion(),
     registerHtmlCompletion(),
+    registerImagePathCompletion(),
     registerLatexCompletion(),
     registerTagHighlight(),
     vscode.languages.registerDocumentDropEditProvider(
