@@ -469,7 +469,7 @@
       vscode.postMessage({ type: 'open', href: anchor.href });
       return;
     }
-    const spoiler = target && target.closest ? target.closest('.spoiler') : null;
+    const spoiler = target && target.closest ? target.closest('.spoiled, .spoiler') : null;
     if (spoiler) {
       spoiler.classList.toggle('revealed');
     }

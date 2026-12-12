@@ -370,36 +370,69 @@ function transformBbcode(text: string): string {
   return output.join('\n');
 }
 
+const SPOILER_BLOCK_OPEN = '<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">';
+
+// 单独成段的 [spoiler] 与站点一致渲染为块级容器，其余写法保持行内
+function replaceBlockSpoilers(text: string): string {
+  if (!/\[spoiler\]/i.test(text)) {
+    return text;
+  }
+  return text
+    .replace(
+      /(^|\n)([ \t]*)\[spoiler\]([\s\S]*?)\[\/spoiler\](?=[ \t]*(?:\n|$))/gi,
+      (_match: string, lead: string, _indent: string, inner: string) =>
+        `${lead}\n\n${SPOILER_BLOCK_OPEN}\n\n${inner}\n\n</div>\n\n`,
+    )
+    .replace(
+      /(?<!!)\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,
+      (_match: string, inner: string) =>
+        `<span class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">${inner}</span>`,
+    );
+}
+
 function transformBbcodeText(text: string): string {
   const inlineCodes: string[] = [];
   const withoutInlineCode = protectInlineCode(text, inlineCodes);
+  const withInlineCodeBbcode = protectInlineCodeBbcode(withoutInlineCode, inlineCodes);
   const codeBlocks: string[] = [];
-  const withoutCode = withoutInlineCode.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, content: string) => {
-    const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
-    return `\u0000SYC${index}\u0000`;
-  });
-  const graphvizBlocks: string[] = [];
-  const withoutGraphviz = withoutCode.replace(
-    /(?<!!)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
-    (_match: string, content: string) => {
-      const index = graphvizBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
-      return `\u0000GVZ${index}\u0000`;
+  const withoutCode = withInlineCodeBbcode.replace(
+    /(^|\n)([ \t]*)\[code\]([\s\S]*?)\[\/code\]/gi,
+    (_match: string, lead: string, _indent: string, content: string) => {
+      const index = codeBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
+      return `${lead}\u0000SYC${index}\u0000`;
     },
   );
-  const transformed = withoutGraphviz
-    .replace(/(?<!!)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi, (_match: string, attrs: string, body: string) =>
-      renderPoll(attrs, body),
-    )
-    .replace(/(?<!!)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi, (match: string, attrs: string, inner: string) => {
-      if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
-        return match;
-      }
-      return renderImageCarousel(inner) ?? match;
-    })
+  const graphvizBlocks: string[] = [];
+  const withoutGraphviz = withoutCode.replace(
+    /(^|\n)([ \t]*)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
+    (_match: string, lead: string, _indent: string, content: string) => {
+      const index = graphvizBlocks.push(content.replace(/^\n+|\n+$/g, '')) - 1;
+      return `${lead}\u0000GVZ${index}\u0000`;
+    },
+  );
+  const transformed = transformContainerTags(
+    replaceBlockSpoilers(
+      withoutGraphviz
+        .replace(
+          /(^|\n)([ \t]*)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi,
+          (_match: string, lead: string, _indent: string, attrs: string, body: string) =>
+            `${lead}${renderPoll(attrs, body)}`,
+        )
+        .replace(
+          /(^|\n)([ \t]*)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi,
+          (match: string, lead: string, _indent: string, attrs: string, inner: string) => {
+            if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
+              return match;
+            }
+            return `${lead}${renderImageCarousel(inner) ?? match}`;
+          },
+        ),
+    ),
+  )
     .split('\n')
     .map(transformBbcodeLine)
     .join('\n');
-  // 代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写；站点把 [code] 一律渲染为代码块
+  // 行内 [code] 与块级 [code] 分开处理，其余代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写
   return transformed
     .replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) =>
       toCodeFence(codeBlocks[Number(index)]),
@@ -408,6 +441,37 @@ function transformBbcodeText(text: string): string {
       toGraphvizPlaceholder(graphvizBlocks[Number(index)]),
     )
     .replace(/\u0000ICD(\d+)\u0000/g, (_match: string, index: string) => inlineCodes[Number(index)]);
+}
+
+// 行首的 [code] 交给块级处理，其余位置按站点的行内规则渲染为行内代码
+function protectInlineCodeBbcode(text: string, spans: string[]): string {
+  if (!/\[code\]/i.test(text)) {
+    return text;
+  }
+  return text
+    .split('\n')
+    .map((line) => {
+      const startsBlock = /^[ \t]*\[code\]/i.test(line);
+      const endsBlock = /\[\/code\][ \t]*$/i.test(line);
+      if (startsBlock && (!/\[\/code\]/i.test(line) || endsBlock)) {
+        return line;
+      }
+      return line.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, inner: string) => {
+        const index = spans.push(inlineCodeSpan(inner)) - 1;
+        return `\u0000ICD${index}\u0000`;
+      });
+    })
+    .join('\n');
+}
+
+function inlineCodeSpan(content: string): string {
+  let maxRun = 0;
+  for (const run of content.match(/`+/g) ?? []) {
+    maxRun = Math.max(maxRun, run.length);
+  }
+  const ticks = '`'.repeat(maxRun + 1);
+  const pad = content.startsWith('`') || content.endsWith('`') ? ' ' : '';
+  return `${ticks}${pad}${content}${pad}${ticks}`;
 }
 
 function protectInlineCode(text: string, spans: string[]): string {
@@ -478,53 +542,111 @@ function toCodeFence(content: string): string {
   return `\n\n${fence}\n${content}\n${fence}\n\n`;
 }
 
+interface ContainerSpec {
+  open: (attrs: string) => string;
+  close: string;
+}
+
+const CONTAINERS: Record<string, ContainerSpec> = {
+  quote: { open: quoteOpenHtml, close: '\n\n</blockquote></aside>\n\n' },
+  details: { open: detailsOpenHtml, close: '\n\n</details>\n\n' },
+  center: { open: () => '\n\n<div style="text-align:center">\n\n', close: '\n\n</div>\n\n' },
+  excerpt: { open: () => '\n\n<div class="excerpt">\n\n', close: '\n\n</div>\n\n' },
+  indent: { open: () => '\n\n<blockquote class="indent">\n\n', close: '\n\n</blockquote>\n\n' },
+  grid: { open: () => '\n\n<div class="bbcode-grid">\n\n', close: '\n\n</div>\n\n' },
+  wrap: { open: wrapOpenHtml, close: '\n\n</div>\n\n' },
+};
+
+const CONTAINER_TAG_RE = /\[\/?(quote|details|center|excerpt|indent|grid|wrap)([^\]]*)\]/gi;
+
+// 容器标签只认行首的开标签：站点把这些 BBCode 注册为块级规则，行内写法按原样保留
+function transformContainerTags(text: string): string {
+  if (!/\[(?:quote|details|center|excerpt|indent|grid|wrap)(?:[=\s\]]|$)/i.test(text)) {
+    return text;
+  }
+  const stack: { name: string; active: boolean }[] = [];
+  return text
+    .split('\n')
+    .map((line) => transformContainerLine(line, stack))
+    .join('\n');
+}
+
+function transformContainerLine(line: string, stack: { name: string; active: boolean }[]): string {
+  const re = new RegExp(CONTAINER_TAG_RE.source, 'gi');
+  let result = '';
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(line))) {
+    const tagText = match[0];
+    const name = match[1].toLowerCase();
+    const attrs = match[2];
+    const isClose = tagText.startsWith('[/');
+    result += line.slice(cursor, match.index);
+    cursor = match.index + tagText.length;
+    const spec = CONTAINERS[name];
+    if (match.index > 0 && line[match.index - 1] === '!') {
+      result += tagText;
+      continue;
+    }
+    if (isClose) {
+      const top = stack[stack.length - 1];
+      if (top && top.name === name) {
+        stack.pop();
+        result += top.active ? spec.close : tagText;
+      } else {
+        result += tagText;
+      }
+      continue;
+    }
+    const atLineStart = /^[ \t]*$/.test(line.slice(0, match.index));
+    stack.push({ name, active: atLineStart });
+    result += atLineStart ? spec.open(attrs) : tagText;
+  }
+  result += line.slice(cursor);
+  // 行内（未激活）的开标签只在同一行内配对，避免影响后续行
+  while (stack.length > 0 && !stack[stack.length - 1].active) {
+    stack.pop();
+  }
+  return result;
+}
+
+function quoteOpenHtml(attrsText: string): string {
+  const raw = attrsText.trim();
+  let name = '';
+  let ai = false;
+  if (raw.startsWith('=')) {
+    name = raw.slice(1).split(',')[0].trim().replace(/^["']|["']$/g, '');
+  } else {
+    ai = raw.split(/\s+/).some((part) => part.toLowerCase() === 'ai');
+  }
+  const attrs = name ? ` data-username="${escapeAttribute(name)}"` : '';
+  const initial = Array.from(name)[0] ?? '';
+  const title = name
+    ? `<div class="title"><span class="quote-avatar" data-initial="${escapeAttribute(initial.toUpperCase())}"></span>${escapeHtml(name)}:</div>`
+    : '';
+  const aiAttr = ai ? ' data-ai-generated="true"' : '';
+  const badge = ai ? AI_BADGE : '';
+  return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote${aiAttr}>${badge}\n\n`;
+}
+
+function detailsOpenHtml(attrsText: string): string {
+  const raw = attrsText.trim();
+  const ai = /\sai$/i.test(raw);
+  const titleRaw = ai ? raw.replace(/\sai$/i, '').trim() : raw;
+  const text = titleRaw.replace(/^=/, '').trim().replace(/^["']|["']$/g, '') || '展开';
+  if (ai) {
+    return `\n\n<details class="ai-quote"><summary><span>${escapeHtml(text)}</span>${AI_BADGE}</summary>\n\n`;
+  }
+  return `\n\n<details><summary>${escapeHtml(text)}</summary>\n\n`;
+}
+
+function wrapOpenHtml(attrsText: string): string {
+  const value = escapeAttribute(attrsText.replace(/^=/, '').trim());
+  return `\n\n<div class="d-wrap"${value ? ` data-wrap="${value}"` : ''}>\n\n`;
+}
+
 function transformBbcodeLine(line: string): string {
   return line
-    .replace(/(?<!!)\[spoiler\]/gi, '\n\n<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">\n\n')
-    .replace(/(?<!!)\[\/spoiler\]/gi, '\n\n</div>\n\n')
-    .replace(/(?<!!)\[quote([^\]]*)\]/gi, (_match: string, attrsText: string | undefined) => {
-      const raw = (attrsText ?? '').trim();
-      let name = '';
-      let ai = false;
-      if (raw.startsWith('=')) {
-        name = raw.slice(1).split(',')[0].trim().replace(/^["']|["']$/g, '');
-      } else {
-        ai = raw.split(/\s+/).some((part) => part.toLowerCase() === 'ai');
-      }
-      const attrs = name ? ` data-username="${escapeAttribute(name)}"` : '';
-      const initial = Array.from(name)[0] ?? '';
-      const title = name
-        ? `<div class="title"><span class="quote-avatar" data-initial="${escapeAttribute(initial.toUpperCase())}"></span>${escapeHtml(name)}:</div>`
-        : '';
-      const aiAttr = ai ? ' data-ai-generated="true"' : '';
-      const badge = ai ? AI_BADGE : '';
-      return `\n\n<aside class="quote no-group"${attrs}>${title}<blockquote${aiAttr}>${badge}\n\n`;
-    })
-    .replace(/(?<!!)\[\/quote\]/gi, '\n\n</blockquote></aside>\n\n')
-    .replace(/(?<!!)\[details([^\]\n]*)\]/gi, (_match: string, attrsText: string | undefined) => {
-      const raw = (attrsText ?? '').trim();
-      const ai = /\sai$/i.test(raw);
-      const titleRaw = ai ? raw.replace(/\sai$/i, '').trim() : raw;
-      const text = titleRaw.replace(/^=/, '').trim().replace(/^["']|["']$/g, '') || '展开';
-      if (ai) {
-        return `\n\n<details class="ai-quote"><summary><span>${escapeHtml(text)}</span>${AI_BADGE}</summary>\n\n`;
-      }
-      return `\n\n<details><summary>${escapeHtml(text)}</summary>\n\n`;
-    })
-    .replace(/(?<!!)\[\/details\]/gi, '\n\n</details>\n\n')
-    .replace(/(?<!!)^\s*\[center\]/i, '\n\n<div style="text-align:center">\n\n')
-    .replace(/(?<!!)\[\/center\]\s*$/i, '\n\n</div>\n\n')
-    .replace(/(?<!!)^\s*\[excerpt\]/i, '\n\n<div class="excerpt">\n\n')
-    .replace(/(?<!!)\[\/excerpt\]\s*$/i, '\n\n</div>\n\n')
-    .replace(/(?<!!)^\s*\[indent\]/i, '\n\n<blockquote class="indent">\n\n')
-    .replace(/(?<!!)\[\/indent\]\s*$/i, '\n\n</blockquote>\n\n')
-    .replace(/(?<!!)\[grid[^\]]*\]/gi, '\n\n<div class="bbcode-grid">\n\n')
-    .replace(/(?<!!)\[\/grid\]/gi, '\n\n</div>\n\n')
-    .replace(/(?<!!)\[wrap(?:=([^\]]*))?\]/gi, (_match: string, name: string | undefined) => {
-      const value = escapeAttribute((name ?? '').trim());
-      return `\n\n<div class="d-wrap"${value ? ` data-wrap="${value}"` : ''}>\n\n`;
-    })
-    .replace(/(?<!!)\[\/wrap\]/gi, '\n\n</div>\n\n')
     .replace(/(?<!!)\[b\]/gi, '<strong>')
     .replace(/(?<!!)\[\/b\]/gi, '</strong>')
     .replace(/(?<!!)\[i\]/gi, '<em>')
