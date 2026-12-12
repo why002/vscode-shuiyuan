@@ -217,6 +217,11 @@
         "category": "水源"
       },
       {
+        "command": "shuiyuan.downloadUploadImages",
+        "title": "下载图片到本地（upload:// → image/）",
+        "category": "水源"
+      },
+      {
         "command": "shuiyuan.selectCategory",
         "title": "选择分类",
         "category": "水源"
@@ -287,6 +292,10 @@
         },
         {
           "command": "shuiyuan.insertFile",
+          "when": "shuiyuan.isPostFile"
+        },
+        {
+          "command": "shuiyuan.downloadUploadImages",
           "when": "shuiyuan.isPostFile"
         },
         {

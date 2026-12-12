@@ -64,6 +64,7 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/upload.ts`：插入图片（复制到帖子同目录 `image/` 并插入 `![](…)`，仅 `.shuiyuan`）与插入文件（复制到 `file/` 并插入 `[文件名](file/…)`，任意类型，仅 `.shuiyuan`）；编辑器标题栏的「插入」按钮（`shuiyuan.insertMenu` 下拉子菜单）聚合插入图片、插入文件、插入表情三个命令
 - `src/imageDrop.ts`：往 `.shuiyuan` 编辑器里拖入图片文件时自动复制到 `image/` 并在拖放位置插入相对链接（`DocumentDropEditProvider`；支持从系统资源管理器拖入与从 VS Code 资源管理器拖拽，多张按拖入顺序插入；含非图片文件或非 png/jpg/jpeg/gif/webp 时不接管，交给 VS Code 默认行为；超过 25MB 的图片跳过并提示）
 - `src/localImages.ts`：本地图片/文件扫描（内联图片与 `image/`、`file/` 下的普通链接）、复制去重、上传缓存（按内容 sha256 共用）、发布时上传替换与链接改写、发布后清理未引用附件
+- `src/downloadUploads.ts`：状态栏菜单的「下载图片到本地」（`shuiyuan.downloadUploadImages`）——扫描当前帖子正文里的 `upload://` 图片，按短链经扩展宿主带 API Key 下载（secure uploads 同样适用），按内容去重写入帖子同目录 `image/`（文件名取图片 alt，去掉非法字符，重名自动加序号），并把正文对应链接改写为 `image/…`，便于重新发布时再次上传
 - `src/remoteImages.ts`：站点 uploads / secure uploads 图片的共享磁盘缓存（全局存储 `topic-images/`，按 URL 的 sha256 命名），主题浏览按需下载与预览回退共用
 - `syntaxes/shuiyuan.tmLanguage.json` + `language-configuration.json`：自定义语言与语法高亮
 - `test-workspace/水源/示例主题.shuiyuan`、`test-workspace/水源/公式对照.shuiyuan`：F5 调试与预览回归样例（后者覆盖 LaTeX 公式写法）

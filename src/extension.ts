@@ -4,6 +4,7 @@ import { AuthService, ensureLoggedIn } from './auth';
 import { registerBbcodeCompletion } from './bbcodeCompletion';
 import { showBbcodeHelp } from './bbcodeHelp';
 import { getSiteUrl } from './config';
+import { downloadUploadedImagesCommand } from './downloadUploads';
 import { EmojiPanel } from './emojiPanel';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
@@ -137,6 +138,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.insertEmoji', () => emojiPanel.show()),
     vscode.commands.registerCommand('shuiyuan.uploadImage', () => insertImageCommand()),
     vscode.commands.registerCommand('shuiyuan.insertFile', () => insertFileCommand()),
+    vscode.commands.registerCommand('shuiyuan.downloadUploadImages', () =>
+      downloadUploadedImagesCommand(api, auth, log),
+    ),
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
     vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
@@ -327,6 +331,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(smiley) 插入表情…', action: 'shuiyuan.insertEmoji' },
     { label: '$(file-media) 插入图片', action: 'shuiyuan.uploadImage' },
     { label: '$(file) 插入文件…', action: 'shuiyuan.insertFile' },
+    { label: '$(cloud-download) 下载图片到本地（upload:// → image/）', action: 'shuiyuan.downloadUploadImages' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
     { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
     { label: '$(comment-discussion) 浏览水源主题…', action: 'shuiyuan.browseTopic' },
