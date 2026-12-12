@@ -228,13 +228,19 @@ export async function copyIntoPostFolder(
   return saveIntoPostFolder(sourceBytes, path.basename(source.fsPath), documentUri, folder, source.fsPath);
 }
 
-export async function saveIntoPostFolder(
+export interface AttachmentPlan {
+  attachment: InsertedAttachment;
+  exists: boolean;
+}
+
+export async function planIntoPostFolder(
   bytes: Uint8Array,
   fileName: string,
   documentUri: vscode.Uri,
   folder: string,
   sourcePath?: string,
-): Promise<InsertedAttachment> {
+  reserved?: Set<string>,
+): Promise<AttachmentPlan> {
   const docDir = path.dirname(documentUri.fsPath);
   const targetDir = vscode.Uri.file(path.join(docDir, folder));
   await vscode.workspace.fs.createDirectory(targetDir);
@@ -247,19 +253,42 @@ export async function saveIntoPostFolder(
     const candidate = index === 1 ? fileName : `${base}-${index}${extension}`;
     const target = vscode.Uri.file(path.join(docDir, folder, candidate));
     const relativePath = `${folder}/${candidate}`;
+    const attachment = { fileUri: target, relativePath, fileName: candidate };
+    if (reserved?.has(pathKey(target.fsPath))) {
+      continue;
+    }
     if (sourcePath && samePath(target.fsPath, sourcePath)) {
-      return { fileUri: target, relativePath, fileName: candidate };
+      return { attachment, exists: true };
     }
     if (!(await fileExists(target))) {
-      await vscode.workspace.fs.writeFile(target, bytes);
-      return { fileUri: target, relativePath, fileName: candidate };
+      return { attachment, exists: false };
     }
     const existing = await vscode.workspace.fs.readFile(target);
     if (existing.length === bytes.length && hashBytes(existing) === sourceHash) {
-      return { fileUri: target, relativePath, fileName: candidate };
+      return { attachment, exists: true };
     }
   }
   throw new Error('同名文件过多，请重命名后重试');
+}
+
+export async function saveIntoPostFolder(
+  bytes: Uint8Array,
+  fileName: string,
+  documentUri: vscode.Uri,
+  folder: string,
+  sourcePath?: string,
+): Promise<InsertedAttachment> {
+  const { attachment, exists } = await planIntoPostFolder(
+    bytes,
+    fileName,
+    documentUri,
+    folder,
+    sourcePath,
+  );
+  if (!exists) {
+    await vscode.workspace.fs.writeFile(attachment.fileUri, bytes);
+  }
+  return attachment;
 }
 
 export class ImageUploadCache {
@@ -758,7 +787,7 @@ function resolveReferencedPath(value: string, baseDir: string): string | undefin
   return path.resolve(baseDir, decoded);
 }
 
-function pathKey(filePath: string): string {
+export function pathKey(filePath: string): string {
   const resolved = path.resolve(filePath);
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }

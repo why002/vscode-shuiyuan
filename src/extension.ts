@@ -10,6 +10,7 @@ import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
 import { registerHtmlCompletion } from './htmlCompletion';
 import { ShuiyuanImageDropProvider } from './imageDrop';
+import { registerImagePasteProvider } from './imagePaste';
 import { registerImagePathCompletion } from './imagePathCompletion';
 import { registerLatexCompletion } from './latexCompletion';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
@@ -96,6 +97,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       { language: 'shuiyuan' },
       new ShuiyuanImageDropProvider(),
     ),
+    registerImagePasteProvider(),
   );
 
   context.subscriptions.push(
