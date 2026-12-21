@@ -828,9 +828,10 @@ function buildDateSpan(attrs: Record<string, string>, range?: 'from' | 'to'): st
   if (!iso) {
     return undefined;
   }
+  const withTime = Boolean(attrs.time) || /\d{4}-\d{2}-\d{2}[T ]\d{1,2}:/.test(date);
   const text = attrs.format
     ? formatZonedDate(iso, attrs.timezone, attrs.format)
-    : formatLocalizedDate(iso, attrs.timezone, Boolean(attrs.time));
+    : formatLocalizedDate(iso, attrs.timezone, withTime);
   const title = formatDateTitle(iso, attrs.timezone);
   const dataAttrs = [
     `data-date="${escapeAttribute(date)}"`,
@@ -861,9 +862,13 @@ function formatDateTitle(iso: string, timezone: string | undefined): string {
 }
 
 function zonedDateToUtcIso(date: string, time: string | undefined, timezone: string | undefined): string | undefined {
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time ?? '00:00');
-  if (!dateMatch || !timeMatch) {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(date);
+  if (!dateMatch) {
+    return undefined;
+  }
+  const embeddedTime = dateMatch[4] ? `${dateMatch[4]}:${dateMatch[5]}:${dateMatch[6] ?? '00'}` : undefined;
+  const timeMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(embeddedTime ?? time ?? '00:00');
+  if (!timeMatch) {
     return undefined;
   }
   const year = Number(dateMatch[1]);
@@ -873,10 +878,20 @@ function zonedDateToUtcIso(date: string, time: string | undefined, timezone: str
   const minute = Number(timeMatch[2]);
   const second = Number(timeMatch[3] ?? '0');
   let ms: number;
-  try {
-    ms = timezone ? zonedTimeToUtc(year, month, day, hour, minute, second, timezone) : Date.UTC(year, month - 1, day, hour, minute, second);
-  } catch {
-    ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  const offset = dateMatch[7];
+  if (offset) {
+    const digits = offset.slice(1).replace(':', '');
+    const offsetMinutes =
+      offset.toUpperCase() === 'Z'
+        ? 0
+        : (offset.startsWith('-') ? -1 : 1) * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4)));
+    ms = Date.UTC(year, month - 1, day, hour, minute, second) - offsetMinutes * 60_000;
+  } else {
+    try {
+      ms = timezone ? zonedTimeToUtc(year, month, day, hour, minute, second, timezone) : Date.UTC(year, month - 1, day, hour, minute, second);
+    } catch {
+      ms = Date.UTC(year, month - 1, day, hour, minute, second);
+    }
   }
   return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
