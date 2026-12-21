@@ -88,6 +88,13 @@ export interface TopicPost {
   likeCount: number;
 }
 
+export interface TopicReply {
+  id: number;
+  topicId: number;
+  postNumber: number;
+  raw?: string;
+}
+
 export interface TopicPage {
   topicId: number;
   title: string;
@@ -644,6 +651,26 @@ export class DiscourseApi {
 
   async getPost(postId: number): Promise<{ topic_id?: number; raw?: string }> {
     return this.request<{ topic_id?: number; raw?: string }>(`/posts/${postId}.json`);
+  }
+
+  async getPostByNumber(topicId: number, postNumber: number): Promise<TopicReply> {
+    const data = await this.request<{
+      id?: number;
+      topic_id?: number;
+      post_number?: number;
+      raw?: string;
+    }>(`/posts/by_number/${topicId}/${postNumber}.json`);
+    const id = Number(data?.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw new ApiError(404, [], '未找到该楼层');
+    }
+    const resolvedNumber = Number(data?.post_number);
+    return {
+      id,
+      topicId: Number(data?.topic_id) || topicId,
+      postNumber: Number.isFinite(resolvedNumber) && resolvedNumber > 0 ? resolvedNumber : postNumber,
+      raw: typeof data?.raw === 'string' ? data.raw : undefined,
+    };
   }
 
   async listMyTopics(username: string): Promise<MyTopic[]> {

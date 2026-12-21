@@ -74,6 +74,16 @@ async function createPostFile(fileName: string, content: string): Promise<vscode
 }
 
 export async function findFileByTopicId(topicId: number): Promise<vscode.Uri | undefined> {
+  return findFileWhere((data) => Number(data.topic_id) === topicId);
+}
+
+export async function findFileByPostId(postId: number): Promise<vscode.Uri | undefined> {
+  return findFileWhere((data) => Number(data.post_id) === postId);
+}
+
+async function findFileWhere(
+  matches: (data: Record<string, unknown>) => boolean,
+): Promise<vscode.Uri | undefined> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) {
     return undefined;
@@ -92,7 +102,7 @@ export async function findFileByTopicId(topicId: number): Promise<vscode.Uri | u
     try {
       const document = await vscode.workspace.openTextDocument(file);
       const { data } = parseFrontmatter(document.getText());
-      if (Number(data.topic_id) === topicId) {
+      if (matches(data)) {
         return file;
       }
     } catch {

@@ -45,10 +45,10 @@ VS Code 扩展「水源社区」：在 VS Code 中撰写、预览、发布和更
 - `src/reply.ts`：回复主题命令（「回复主题…」），按链接/ID 解析主题并在弹窗中确认标题；当前文件头部未关联帖子且正文非空时直接发布为回帖，否则创建/标记回复草稿；「临时回复主题…」直接创建临时草稿
 - `src/tempDrafts.ts`：临时主题/回复草稿，位于扩展全局存储的 `temp-drafts/`（工作区外，每个草稿一个独立目录）；草稿以 `file:` URI 打开（`globalStorageUri` 是 `vscode-userdata:`，直接打开会导致帖子功能不识别）；发布成功后由发布流程直接删除整个草稿目录（含 `image/`），发布失败保留
 - `src/topicReader.ts` + `media/topicReader.css/js`：内置主题浏览 Webview（「浏览水源主题…」），用 `/t/{id}.json?page=N` 拉取 cooked HTML 与楼层信息，复用预览样式与 MathJax；底部固定栏的「回复主题」按钮创建整帖回复草稿，每层帖子的「回复」按钮创建该楼层回复草稿（frontmatter 写入 `reply_to_post_number`），回复草稿在阅读器对侧的编辑器组打开（保留阅读器可见），发布回复成功后若阅读器正显示该主题会自动刷新并定位到新楼层；阅读器可见时每 30 秒自动刷新当前视口内楼层所在的页（滚动时也会触发，每页 25 秒节流，内容变化才重绘并保持滚动位置），之前已翻到底时自动补上新增页；滚动到底部自动加载下一页，滚动到顶部自动加载上一页（跳到中间页后也会按需补齐两端，预置内容时保持滚动位置），支持分页加载、按楼层号跳转与一键跳到最后一楼（按首页楼层数估算每页大小换算页码，删除楼层造成的偏移会向后补页）与跳转浏览器。站点启用 secure uploads，`/secure-uploads/`（以及重定向到它的 `/uploads/short-url/`）图片在 Webview 中无登录 Cookie 无法直接加载，楼层图片由 Webview 按需（IntersectionObserver）请求扩展宿主用 API Key 下载，按 URL 的 sha256 缓存到扩展全局存储 `topic-images/`（`src/remoteImages.ts` 共用缓存）后用 `asWebviewUri` 回填；下载串行限速以避开约 60 次/分钟的限流
-- `src/topicLink.ts`：主题链接/ID 解析（`/t/`、`/posts/` 与纯数字）
-- `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取、覆盖确认
+- `src/topicLink.ts`：主题/回复定位解析（`/t/` 链接含主题 ID 与可选楼层号、`/posts/`、`主题ID/楼层号` 与纯数字）
+- `src/pull.ts`：拉取我的主题 / 按链接或 ID 拉取主题与指定楼层回复（`/t/<主题ID>/<楼层号>` 或 `主题ID/楼层号` 会按 `post_id` 查重并拉取该回复为回复草稿，覆盖时保留未知 frontmatter）、覆盖确认
 - `src/frontmatter.ts`：YAML frontmatter 解析与写回（保留未知键/注释）
-- `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id 查找本地文件
+- `src/postFile.ts`：`.shuiyuan` 文件识别、新建主题/回复帖子、按 topic_id / post_id 查找本地文件
 - `src/markdown.ts` + `src/preview.ts` + `media/`：水源同款预览（本地 markdown-it 渲染）；`upload://` 本地副本缺失（发布后已清理）或正文直接引用站点 uploads 链接时，预览经扩展宿主带 API Key 下载并缓存到 `topic-images/` 后显示（失败按 60 秒退避，不打断预览）；正文含 `<div data-theme-toc="true"> </div>` 标记时，Webview 按渲染后的标题生成目录：宽窗口（≥1040px）固定在右侧并随滚动高亮当前章节；窄窗口收起到右侧，点右缘的「目录」按钮以浮层展开（点击条目跳转后自动收起）
 - `src/graphviz.ts` + `media/graphviz/`：`[graphviz]` 图表的本地渲染，按需加载 viz.js 2.1.2（Graphviz 2.40.1 引擎，MIT/EPL，见 `media/graphviz/LICENSE`）在扩展宿主中把 DOT 渲染为 SVG
 - `src/emojiCompletion.ts`：`.shuiyuan` 内输入 `:` 触发的 emoji 短码补全，候选详情显示站点表情图片（需登录）
@@ -90,7 +90,7 @@ publish_at: 2026-12-12 08:00  # 定时发布时间（本地时间），到点自
 
 没有 frontmatter 的 `.shuiyuan` 草稿也可直接发布，发布时会自动补全。
 
-回复草稿由「回复主题…」或主题浏览页创建，用 `reply_to` 标记目标主题；发布后写回回复的 `post_id` 与链接，再次发布即更新该回复（不写 `topic_id`，避免与主题文件的本地去重混淆）。回复指定楼层时额外写入 `reply_to_post_number`，发布时作为 `POST /posts.json` 的 `reply_to_post_number` 参数，站点显示为对楼层的回复：
+回复草稿由「回复主题…」、主题浏览页或从回复链接/`主题ID/楼层号` 拉取创建，用 `reply_to` 标记目标主题；发布后写回回复的 `post_id` 与链接，再次发布即更新该回复（不写 `topic_id`，避免与主题文件的本地去重混淆）。回复指定楼层时额外写入 `reply_to_post_number`，发布时作为 `POST /posts.json` 的 `reply_to_post_number` 参数，站点显示为对楼层的回复：
 
 ```yaml
 ---

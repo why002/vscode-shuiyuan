@@ -339,7 +339,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(file) 插入文件…', action: 'shuiyuan.insertFile' },
     { label: '$(cloud-download) 下载图片到本地（upload:// → image/）', action: 'shuiyuan.downloadUploadImages' },
     { label: '$(list-unordered) 拉取我的主题…', action: 'shuiyuan.pullMine' },
-    { label: '$(link) 从链接/ID 拉取主题…', action: 'shuiyuan.pullFromLink' },
+    { label: '$(link) 从链接/ID 拉取主题/回复…', action: 'shuiyuan.pullFromLink' },
     { label: '$(comment-discussion) 浏览水源主题…', action: 'shuiyuan.browseTopic' },
     { label: '$(symbol-namespace) 选择分类', action: 'shuiyuan.selectCategory' },
     { label: '$(book) BBCode 使用说明', action: 'shuiyuan.bbcodeHelp' },
