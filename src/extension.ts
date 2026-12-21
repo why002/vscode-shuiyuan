@@ -8,6 +8,7 @@ import { downloadUploadedImagesCommand } from './downloadUploads';
 import { EmojiPanel } from './emojiPanel';
 import { registerEmojiCompletion } from './emojiCompletion';
 import { showApiError } from './errors';
+import { registerHashtagCompletion } from './hashtagCompletion';
 import { registerHtmlCompletion } from './htmlCompletion';
 import { ShuiyuanImageDropProvider } from './imageDrop';
 import { registerImagePasteProvider } from './imagePaste';
@@ -88,6 +89,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void preview.onAuthChanged();
     }),
     registerEmojiCompletion(api, auth, log),
+    registerHashtagCompletion(api, auth, log),
     registerBbcodeCompletion(),
     registerHtmlCompletion(),
     registerImagePathCompletion(),

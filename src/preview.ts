@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as crypto from 'node:crypto';
 import * as path from 'node:path';
-import { DiscourseApi } from './api';
+import { DiscourseApi, HashtagOption } from './api';
 import { AuthService } from './auth';
 import { getSiteUrl } from './config';
 import { parseFrontmatter } from './frontmatter';
@@ -22,6 +22,8 @@ export class PreviewManager implements vscode.Disposable {
   private emojiMap = new Map<string, string>();
   private emojiSite?: string;
   private emojiRetryAt = 0;
+  private hashtagSite?: string;
+  private hashtagRetryAt = 0;
   private renderVersion = 0;
   private roots: vscode.Uri[] = [];
   private rootsKey = '';
@@ -45,6 +47,8 @@ export class PreviewManager implements vscode.Disposable {
     this.emojiMap = new Map();
     this.emojiSite = undefined;
     this.emojiRetryAt = 0;
+    this.hashtagSite = undefined;
+    this.hashtagRetryAt = 0;
   }
 
   async onAuthChanged(): Promise<void> {
@@ -224,6 +228,10 @@ export class PreviewManager implements vscode.Disposable {
     if (errorText) {
       html = `<div class="preview-error">${escapeHtml(errorText)}</div>`;
     } else {
+      const hashtags = await this.buildHashtagLookupFor(bodyText, siteUrl);
+      if (version !== this.renderVersion || !this.panel) {
+        return;
+      }
       const resolveImage = await this.buildImageResolver(document, bodyText, siteUrl);
       const docDir = path.dirname(document.uri.fsPath);
       const resolveLink = (href: string): string | undefined => {
@@ -241,7 +249,7 @@ export class PreviewManager implements vscode.Disposable {
         }
         return vscode.Uri.file(source.filePath).toString();
       };
-      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage, resolveLink });
+      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage, resolveLink, hashtags });
       html = await renderGraphvizBlocks(html, this.context.extensionUri.fsPath);
     }
 
@@ -253,6 +261,33 @@ export class PreviewManager implements vscode.Disposable {
       this.ready = true;
     } else {
       void this.panel.webview.postMessage({ type: 'render', html });
+    }
+  }
+
+  private async buildHashtagLookupFor(
+    bodyText: string,
+    siteUrl: string,
+  ): Promise<Map<string, HashtagOption> | undefined> {
+    if (!this.auth.isLoggedIn) {
+      return undefined;
+    }
+    if (this.hashtagSite === siteUrl && Date.now() < this.hashtagRetryAt) {
+      return undefined;
+    }
+    const names = collectHashtagNames(bodyText);
+    if (names.length === 0) {
+      return undefined;
+    }
+    try {
+      const resolved = await this.api.resolveHashtags(names);
+      this.hashtagSite = siteUrl;
+      this.hashtagRetryAt = 0;
+      return resolved.size > 0 ? resolved : undefined;
+    } catch (error) {
+      this.hashtagSite = siteUrl;
+      this.hashtagRetryAt = Date.now() + 60_000;
+      this.log(`话题标签加载失败：${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
     }
   }
 
@@ -406,6 +441,20 @@ export class PreviewManager implements vscode.Disposable {
     this.panel?.dispose();
     this.clearPanel();
   }
+}
+
+const HASHTAG_SCAN_RE =
+  /(?<![\p{L}\p{N}_#/&\\=])#([\p{L}\p{N}_-]+(?::[\p{L}\p{N}_-]+)*(?:::(?:category|tag|channel))?)/giu;
+
+function collectHashtagNames(markdown: string): string[] {
+  const stripped = markdown
+    .replace(/(^|\n)[ \t]*(```|~~~)[\s\S]*?(?:\n[ \t]*\2[^\n]*|$)/g, '$1')
+    .replace(/`[^`\n]*`/g, '');
+  const names = new Set<string>();
+  for (const match of stripped.matchAll(HASHTAG_SCAN_RE)) {
+    names.add(match[1].toLowerCase());
+  }
+  return [...names];
 }
 
 function siteUploadUrl(src: string, source: ImageSource, siteUrl: string): string | undefined {

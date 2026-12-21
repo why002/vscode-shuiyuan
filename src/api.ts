@@ -34,6 +34,23 @@ export interface TagOption {
   id?: number;
 }
 
+export type HashtagType = 'category' | 'tag' | 'channel';
+
+export interface HashtagOption {
+  type: HashtagType;
+  ref: string;
+  slug: string;
+  text: string;
+  relativeUrl: string;
+  id?: number;
+  styleType?: string;
+  icon?: string;
+  emoji?: string;
+  colors: string[];
+  description?: string;
+  secondaryText?: string;
+}
+
 export interface TagSearchResult {
   tags: TagOption[];
   requiredTagGroup?: { name: string; minCount: number };
@@ -119,6 +136,7 @@ const USER_AGENT = 'vscode-shuiyuan/0.1.0';
 export class DiscourseApi {
   private categoriesPromise?: Promise<CategoryChoice[]>;
   private emojiCatalogPromise?: Promise<EmojiCatalog>;
+  private hashtagCache = new Map<string, { at: number; item?: HashtagOption }>();
 
   constructor(
     private readonly getSiteUrl: () => string,
@@ -133,6 +151,7 @@ export class DiscourseApi {
   invalidateCaches(): void {
     this.categoriesPromise = undefined;
     this.emojiCatalogPromise = undefined;
+    this.hashtagCache.clear();
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -238,6 +257,81 @@ export class DiscourseApi {
       });
     }
     return choices.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+  }
+
+  async searchHashtags(term: string): Promise<HashtagOption[]> {
+    const params = new URLSearchParams();
+    params.set('term', term);
+    appendHashtagOrders(params);
+    const data = await this.request<{ results?: unknown[] }>(`/hashtags/search.json?${params.toString()}`);
+    const results: HashtagOption[] = [];
+    const seen = new Set<string>();
+    for (const raw of Array.isArray(data?.results) ? data.results : []) {
+      const item = parseHashtagOption(raw);
+      if (!item) {
+        continue;
+      }
+      const key = `${item.type}:${item.ref.toLowerCase()}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      results.push(item);
+    }
+    return results;
+  }
+
+  async resolveHashtags(slugs: string[]): Promise<Map<string, HashtagOption>> {
+    const keys = [...new Set(slugs.map((slug) => slug.trim().toLowerCase()).filter(Boolean))];
+    if (keys.length === 0) {
+      return new Map();
+    }
+    const now = Date.now();
+    const missing = keys.filter((key) => {
+      const cached = this.hashtagCache.get(key);
+      return !cached || now - cached.at >= HASHTAG_CACHE_TTL_MS;
+    });
+    if (missing.length > 0) {
+      const params = new URLSearchParams();
+      for (const slug of missing) {
+        params.append('slugs[]', slug);
+      }
+      appendHashtagOrders(params);
+      const data = await this.request<Record<string, unknown>>(`/hashtags?${params.toString()}`);
+      const byRef = new Map<string, HashtagOption>();
+      for (const type of HASHTAG_ORDERS) {
+        const list = Array.isArray(data?.[type]) ? (data[type] as unknown[]) : [];
+        for (const raw of list) {
+          const item = parseHashtagOption(raw, type);
+          if (item) {
+            byRef.set(item.ref.toLowerCase(), item);
+          }
+        }
+      }
+      const at = Date.now();
+      for (const key of missing) {
+        this.hashtagCache.set(key, { at, item: byRef.get(key) });
+      }
+      if (this.hashtagCache.size > HASHTAG_CACHE_LIMIT) {
+        const overflow = this.hashtagCache.size - HASHTAG_CACHE_LIMIT;
+        let removed = 0;
+        for (const key of this.hashtagCache.keys()) {
+          if (removed >= overflow) {
+            break;
+          }
+          this.hashtagCache.delete(key);
+          removed += 1;
+        }
+      }
+    }
+    const resolved = new Map<string, HashtagOption>();
+    for (const key of keys) {
+      const item = this.hashtagCache.get(key)?.item;
+      if (item) {
+        resolved.set(key, item);
+      }
+    }
+    return resolved;
   }
 
   // 按分类获取可用标签：服务端按分类限制过滤，必选标签组未满足时只返回必选组的标签，
@@ -627,6 +721,55 @@ export class DiscourseApi {
       this.log(`吊销 API Key 失败：${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
+
+const HASHTAG_ORDERS: HashtagType[] = ['category', 'tag', 'channel'];
+const HASHTAG_CACHE_TTL_MS = 5 * 60_000;
+const HASHTAG_CACHE_LIMIT = 500;
+
+function appendHashtagOrders(params: URLSearchParams): void {
+  for (const order of HASHTAG_ORDERS) {
+    params.append('order[]', order);
+  }
+}
+
+function normalizeHashtagType(value: unknown): HashtagType | undefined {
+  return value === 'category' || value === 'tag' || value === 'channel' ? value : undefined;
+}
+
+function parseHashtagOption(raw: unknown, fallbackType?: HashtagType): HashtagOption | undefined {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const record = raw as Record<string, unknown>;
+  const type = normalizeHashtagType(record.type) ?? fallbackType;
+  const ref = typeof record.ref === 'string' ? record.ref.trim() : '';
+  const slug = typeof record.slug === 'string' ? record.slug.trim() : '';
+  const text = typeof record.text === 'string' ? record.text.trim() : '';
+  const relativeUrl = typeof record.relative_url === 'string' ? record.relative_url.trim() : '';
+  if (!type || !ref || !text || !relativeUrl) {
+    return undefined;
+  }
+  const colors = Array.isArray(record.colors)
+    ? record.colors.map((color) => normalizeHexColor(color)).filter((color): color is string => Boolean(color))
+    : [];
+  const id = Number(record.id);
+  const description = typeof record.description === 'string' ? record.description.trim() : '';
+  const secondaryText = typeof record.secondary_text === 'string' ? record.secondary_text.trim() : '';
+  return {
+    type,
+    ref,
+    slug: slug || ref,
+    text,
+    relativeUrl,
+    id: Number.isFinite(id) && id > 0 ? id : undefined,
+    styleType: typeof record.style_type === 'string' && record.style_type ? record.style_type : undefined,
+    icon: typeof record.icon === 'string' && record.icon ? record.icon : undefined,
+    emoji: typeof record.emoji === 'string' && record.emoji ? record.emoji : undefined,
+    colors,
+    description: description || undefined,
+    secondaryText: secondaryText || undefined,
+  };
 }
 
 function normalizeHexColor(value: unknown): string | undefined {

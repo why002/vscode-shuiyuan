@@ -1,11 +1,15 @@
 import MarkdownIt from 'markdown-it';
 import footnote from 'markdown-it-footnote';
+import type { HashtagOption } from './api';
+
+export type HashtagLookup = ReadonlyMap<string, HashtagOption>;
 
 export interface RenderContext {
   emojiMap: Map<string, string>;
   siteUrl: string;
   resolveImage?: (src: string) => string | undefined;
   resolveLink?: (href: string) => string | undefined;
+  hashtags?: HashtagLookup;
 }
 
 const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[^>]*>/gi;
@@ -20,7 +24,7 @@ const MATH_EXTRA_PUNCTUATION = new Set([
 ]);
 
 export function renderPostMarkdown(markdown: string, context: RenderContext): string {
-  const md = createMarkdown(context.emojiMap);
+  const md = createMarkdown(context.emojiMap, context.hashtags);
   const defaultImageRule =
     md.renderer.rules.image ??
     ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
@@ -94,7 +98,7 @@ function addFootnoteHints(html: string): string {
 }
 
 export function collectImageSources(markdown: string): string[] {
-  const md = createMarkdown(new Map());
+  const md = createMarkdown(new Map(), undefined);
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
   const tokens = md.parse(transformBbcode(normalized), {});
   const sources: string[] = [];
@@ -115,7 +119,7 @@ export function collectImageSources(markdown: string): string[] {
   return sources;
 }
 
-function createMarkdown(emojiMap: Map<string, string>): MarkdownIt {
+function createMarkdown(emojiMap: Map<string, string>, hashtags?: HashtagLookup): MarkdownIt {
   const md = new MarkdownIt({
     html: true,
     linkify: true,
@@ -126,8 +130,97 @@ function createMarkdown(emojiMap: Map<string, string>): MarkdownIt {
   md.renderer.rules.fence = (tokens, idx) => renderFence(tokens[idx]);
   mentionRule(md);
   emojiRule(md, emojiMap);
+  if (hashtags && hashtags.size > 0) {
+    hashtagRule(md, hashtags, emojiMap);
+  }
   mathRules(md);
   return md;
+}
+
+const HASHTAG_TOKEN_RE = /^#([\p{L}\p{N}_-]+(?::[\p{L}\p{N}_-]+)*(?:::(?:category|tag|channel))?)/iu;
+
+const CSS_TAG_ICON =
+  '<svg class="hashtag-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h4.3c.3 0 .6.1.8.3l5.9 5.9c.4.4.4 1 0 1.4l-4.4 4.4c-.4.4-1 .4-1.4 0L2.8 8.3a1.1 1.1 0 0 1-.3-.8V2.5zm2.6 2.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill="currentColor"/></svg>';
+const CSS_CHANNEL_ICON =
+  '<svg class="hashtag-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.6C2 2.7 2.7 2 3.6 2h8.8c.9 0 1.6.7 1.6 1.6v5.8c0 .9-.7 1.6-1.6 1.6H7.2l-3.7 3v-3h.1C2.7 11 2 10.3 2 9.4V3.6z" fill="currentColor"/></svg>';
+const CSS_CATEGORY_ICON =
+  '<svg class="hashtag-icon hashtag-category-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.2c0-.7.5-1.2 1.2-1.2h3l1.3 1.5h4.3c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.2z" fill="currentColor"/></svg>';
+
+function hashtagRule(md: MarkdownIt, hashtags: HashtagLookup, emojiMap: Map<string, string>): void {
+  md.inline.ruler.before('emphasis', 'shuiyuan_hashtag', (state: any, silent: boolean) => {
+    const start: number = state.pos;
+    if (state.src.charCodeAt(start) !== 0x23) {
+      return false;
+    }
+    if (start > 0 && /[\p{L}\p{N}_#/&\\=]/u.test(state.src[start - 1])) {
+      return false;
+    }
+    const match = HASHTAG_TOKEN_RE.exec(state.src.slice(start));
+    if (!match) {
+      return false;
+    }
+    const consumed = match[0].length;
+    if (state.src.slice(start + consumed, start + consumed + 2) === '::') {
+      return false;
+    }
+    const found = hashtags.get(match[1].toLowerCase());
+    if (!found) {
+      return false;
+    }
+    if (!silent) {
+      const token = state.push('html_inline', '', 0);
+      token.content = renderHashtagHtml(found, emojiMap);
+    }
+    state.pos = start + consumed;
+    return true;
+  });
+}
+
+function renderHashtagHtml(item: HashtagOption, emojiMap: Map<string, string>): string {
+  const attrs = [
+    'class="hashtag-cooked"',
+    `href="${escapeAttribute(item.relativeUrl)}"`,
+    `data-type="${item.type}"`,
+    item.id ? `data-id="${item.id}"` : '',
+    `data-slug="${escapeAttribute(item.slug)}"`,
+    item.styleType ? `data-style-type="${escapeAttribute(item.styleType)}"` : '',
+    item.styleType === 'icon' && item.icon ? `data-icon="${escapeAttribute(item.icon)}"` : '',
+    item.styleType === 'emoji' && item.emoji ? `data-emoji="${escapeAttribute(item.emoji)}"` : '',
+    `aria-label="${escapeAttribute(item.text)}"`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `<a ${attrs}>${renderHashtagIcon(item, emojiMap)}<span>${escapeHtml(item.text)}</span></a>`;
+}
+
+function renderHashtagIcon(item: HashtagOption, emojiMap: Map<string, string>): string {
+  if (item.type === 'category') {
+    if (item.styleType === 'emoji' && item.emoji) {
+      const url = emojiMap.get(item.emoji);
+      if (url) {
+        return `<img class="emoji" src="${escapeAttribute(url)}" alt=":${escapeAttribute(item.emoji)}:">`;
+      }
+    }
+    const colors = item.colors;
+    if (item.styleType === 'icon' && colors.length > 0) {
+      const color = colors.length > 1 ? colors[1] : colors[0];
+      return CSS_CATEGORY_ICON.replace('<svg ', `<svg style="color:#${escapeAttribute(color)}" `);
+    }
+    const background =
+      colors.length > 1
+        ? `background:linear-gradient(-90deg,#${escapeAttribute(colors[1])} 50%,#${escapeAttribute(colors[0])} 50%)`
+        : colors.length === 1
+          ? `background-color:#${escapeAttribute(colors[0])}`
+          : '';
+    return `<span class="hashtag-category-square"${background ? ` style="${background}"` : ''}></span>`;
+  }
+  if (item.type === 'tag') {
+    return CSS_TAG_ICON;
+  }
+  const color = item.colors[0];
+  return color
+    ? `<svg class="hashtag-icon" style="color:#${escapeAttribute(color)}" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.6C2 2.7 2.7 2 3.6 2h8.8c.9 0 1.6.7 1.6 1.6v5.8c0 .9-.7 1.6-1.6 1.6H7.2l-3.7 3v-3h.1C2.7 11 2 10.3 2 9.4V3.6z" fill="currentColor"/></svg>`
+    : CSS_CHANNEL_ICON;
 }
 
 function mathRules(md: MarkdownIt): void {
