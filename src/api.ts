@@ -591,7 +591,7 @@ export class DiscourseApi {
       title: String(data?.title ?? ''),
       slug: data?.slug ? String(data.slug) : undefined,
       categoryId: data?.category_id ? Number(data.category_id) : undefined,
-      tags: Array.isArray(data?.tags) ? data.tags.map(String) : [],
+      tags: normalizeTopicTags(data?.tags),
       firstPost: { id: firstPostId, raw },
     };
   }
@@ -643,7 +643,7 @@ export class DiscourseApi {
       title: String(data?.title ?? '').trim() || `主题 ${topicId}`,
       slug: typeof data?.slug === 'string' ? data.slug : undefined,
       categoryId: Number(data?.category_id) || undefined,
-      tags: Array.isArray(data?.tags) ? data.tags.map(String) : [],
+      tags: normalizeTopicTags(data?.tags),
       postsCount: Number(data?.posts_count) || posts.length,
       posts,
     };
@@ -802,6 +802,27 @@ function parseHashtagOption(raw: unknown, fallbackType?: HashtagType): HashtagOp
 function normalizeHexColor(value: unknown): string | undefined {
   const text = typeof value === 'string' ? value.trim().replace(/^#/, '') : '';
   return /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(text) ? text : undefined;
+}
+
+function normalizeTopicTags(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const names: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string') {
+      names.push(item);
+    } else if (item && typeof item === 'object') {
+      const record = item as { name?: unknown; slug?: unknown };
+      const name = typeof record.name === 'string' && record.name.trim()
+        ? record.name
+        : typeof record.slug === 'string' ? record.slug : '';
+      if (name) {
+        names.push(name);
+      }
+    }
+  }
+  return names.map((name) => name.trim()).filter(Boolean);
 }
 
 function mapTopics(items: unknown[]): MyTopic[] {
