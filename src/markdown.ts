@@ -1107,11 +1107,27 @@ function multiplePollHelpText(min: number, max: number, optionCount: number): st
 
 function pollCloseInstruction(close: string | undefined): string | undefined {
   const target = parsePollClose(close);
-  const remaining = target ? target - Date.now() : 0;
-  if (!target || remaining <= 0) {
+  if (!target) {
     return undefined;
   }
-  return `在 <strong>${formatTimeLeft(remaining)}</strong>后关闭。`;
+  const deadline = pollCloseText(close);
+  const remaining = target - Date.now();
+  if (remaining <= 0) {
+    return `已于 <strong>${deadline}</strong> 截止。`;
+  }
+  return `在 <strong>${formatTimeLeft(remaining)}</strong>后关闭（截止时间：<strong>${deadline}</strong>）。`;
+}
+
+function pollCloseText(close: string | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec((close ?? '').trim());
+  if (!match) {
+    return (close ?? '').trim();
+  }
+  const date = `${match[1]}-${match[2]}-${match[3]}`;
+  if (match[4] === undefined) {
+    return date;
+  }
+  return `${date} ${match[4].padStart(2, '0')}:${match[5]}`;
 }
 
 function parsePollClose(close: string | undefined): number | undefined {
