@@ -21,7 +21,7 @@ import { PreviewManager } from './preview';
 import { Publisher } from './publish';
 import { Puller } from './pull';
 import { replyToTopicCommand, tempReplyToTopicCommand } from './reply';
-import { PublishScheduler } from './schedule';
+import { PublishScheduler, ScheduleKind } from './schedule';
 import { StatusBar } from './statusBar';
 import { registerTagHighlight } from './tagHighlight';
 import { createTempTopicFile } from './tempDrafts';
@@ -150,7 +150,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('shuiyuan.selectCategory', () => selectCategoryCommand(auth, api, log)),
     vscode.commands.registerCommand('shuiyuan.bbcodeHelp', () => showBbcodeHelp(context)),
     vscode.commands.registerCommand('shuiyuan.openInBrowser', () => openTopicInBrowser()),
-    vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth)),
+    vscode.commands.registerCommand('shuiyuan.statusMenu', () => showStatusMenu(auth, scheduler)),
   );
 
   context.subscriptions.push(
@@ -158,6 +158,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void refreshContext();
       void preview.onActiveEditorChanged(editor);
     }),
+    vscode.window.onDidChangeTextEditorSelection((event) => preview.onEditorSelectionChanged(event)),
     vscode.window.onDidChangeWindowState(() => void refreshContext()),
     vscode.window.onDidChangeVisibleTextEditors(() => void refreshContext()),
     vscode.workspace.onDidOpenTextDocument(() => void refreshContext()),
@@ -310,7 +311,7 @@ async function openTopicInBrowser(): Promise<void> {
   }
 }
 
-async function showStatusMenu(auth: AuthService): Promise<void> {
+async function showStatusMenu(auth: AuthService, scheduler: PublishScheduler): Promise<void> {
   interface MenuItem extends vscode.QuickPickItem {
     action: string;
   }
@@ -331,7 +332,7 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
     { label: '$(reply) 回复主题…', action: 'shuiyuan.replyTopic' },
     { label: '$(reply) 临时回复主题…', action: 'shuiyuan.tempReply' },
     { label: '$(cloud-upload) 发布 / 更新当前帖子', action: 'shuiyuan.publish' },
-    { label: '$(clock) 定时发布…', action: 'shuiyuan.schedulePublish' },
+    { label: '$(clock) 定时发布…', action: 'schedulePublish' },
     { label: '$(clock) 查看定时发布…', action: 'shuiyuan.listScheduledPublish' },
     { label: '$(preview) 预览（水源渲染）', action: 'shuiyuan.preview' },
     { label: '$(smiley) 插入表情…', action: 'shuiyuan.insertEmoji' },
@@ -347,7 +348,24 @@ async function showStatusMenu(auth: AuthService): Promise<void> {
   );
 
   const pick = await vscode.window.showQuickPick(items, { title: '水源社区' });
-  if (pick) {
-    await vscode.commands.executeCommand(pick.action);
+  if (!pick) {
+    return;
   }
+  if (pick.action === 'schedulePublish') {
+    interface KindItem extends vscode.QuickPickItem {
+      targetKind: ScheduleKind;
+    }
+    const kind = await vscode.window.showQuickPick<KindItem>(
+      [
+        { label: '$(note) 定时发布主题帖', description: '新主题或更新已有主题', targetKind: 'topic' },
+        { label: '$(reply) 定时发布回复贴', description: '回帖或更新已有回复', targetKind: 'reply' },
+      ],
+      { title: '定时发布', placeHolder: '选择要定时发布的内容类型' },
+    );
+    if (kind) {
+      await scheduler.scheduleForKind(kind.targetKind);
+    }
+    return;
+  }
+  await vscode.commands.executeCommand(pick.action);
 }

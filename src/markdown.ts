@@ -10,6 +10,19 @@ export interface RenderContext {
   resolveImage?: (src: string) => string | undefined;
   resolveLink?: (href: string) => string | undefined;
   hashtags?: HashtagLookup;
+  lineOffset?: number;
+}
+
+interface MappedText {
+  text: string;
+  lineMap: number[];
+}
+
+interface MappedEdit {
+  start: number;
+  end: number;
+  replacement: string;
+  anchor?: number;
 }
 
 const SITE_STRIPPED_HTML_TAGS = /<\/?(?:u|cite|dfn|q|var|samp|tt|font|center)\b[^>]*>/gi;
@@ -51,8 +64,14 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
     return defaultLinkOpenRule(tokens, idx, options, env, self);
   };
 
-  const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
-  let html = md.render(transformBbcode(normalized));
+  const lf = markdown.replace(/\r\n/g, '\n');
+  const leading = /^\n*/.exec(lf)![0].length;
+  const normalized = lf.slice(leading);
+  const env: Record<string, unknown> = {};
+  const transformed = transformBbcode(plainMapped(normalized, leading));
+  const tokens = md.parse(transformed.text, env);
+  annotateTokens(tokens, transformed.lineMap, context.lineOffset ?? 0);
+  let html = md.renderer.render(tokens, md.options, env);
   html = transformAiMarkers(html);
   html = html.replace(SITE_STRIPPED_HTML_TAGS, '');
   html = addFootnoteHints(html);
@@ -63,15 +82,38 @@ export function renderPostMarkdown(markdown: string, context: RenderContext): st
   return html;
 }
 
+function annotateTokens(tokens: any[], lineMap: number[], lineOffset: number): void {
+  for (const token of tokens) {
+    const map = token.map as [number, number] | null | undefined;
+    if (!map) {
+      continue;
+    }
+    const rawLine = map[0];
+    const mapped = lineMap[rawLine] ?? lineMap[lineMap.length - 1] ?? rawLine;
+    const line = mapped + lineOffset;
+    if (token.nesting === 1) {
+      token.attrSet('data-line', String(line));
+    } else if (
+      token.type === 'fence' ||
+      token.type === 'code_block' ||
+      token.type === 'math_block' ||
+      token.type === 'html_block'
+    ) {
+      token.attrSet('data-line', String(line));
+    }
+  }
+}
+
 function transformAiMarkers(html: string): string {
   return html
     .replace(
-      /<blockquote>\n<p>\[!AI\]<br>\n/g,
-      `<blockquote data-ai-generated="true">${AI_BADGE}<p>`,
+      /<blockquote([^>]*)>\n<p([^>]*)>\[!AI\]<br>\n/g,
+      (_match: string, quoteAttrs: string, paragraphAttrs: string) =>
+        `<blockquote${quoteAttrs} data-ai-generated="true">${AI_BADGE}<p${paragraphAttrs}>`,
     )
     .replace(
-      /<blockquote>\n<p>\[!AI\]<\/p>\n/g,
-      `<blockquote data-ai-generated="true">${AI_BADGE}`,
+      /<blockquote([^>]*)>\n<p([^>]*)>\[!AI\]<\/p>\n/g,
+      (_match: string, quoteAttrs: string) => `<blockquote${quoteAttrs} data-ai-generated="true">${AI_BADGE}`,
     );
 }
 
@@ -100,7 +142,7 @@ function addFootnoteHints(html: string): string {
 export function collectImageSources(markdown: string): string[] {
   const md = createMarkdown(new Map(), undefined);
   const normalized = markdown.replace(/\r\n/g, '\n').replace(/^\n+/, '');
-  const tokens = md.parse(transformBbcode(normalized), {});
+  const tokens = md.parse(transformBbcode(plainMapped(normalized)).text, {});
   const sources: string[] = [];
   const walk = (items: typeof tokens): void => {
     for (const token of items) {
@@ -128,6 +170,7 @@ function createMarkdown(emojiMap: Map<string, string>, hashtags?: HashtagLookup)
   });
   md.use(footnote);
   md.renderer.rules.fence = (tokens, idx) => renderFence(tokens[idx]);
+  md.renderer.rules.html_block = (tokens, idx) => renderHtmlBlock(tokens[idx]);
   mentionRule(md);
   emojiRule(md, emojiMap);
   if (hashtags && hashtags.size > 0) {
@@ -295,8 +338,10 @@ function mathRules(md: MarkdownIt): void {
 
   md.renderer.rules.math_inline = (tokens, idx) =>
     `<span class="math">${md.utils.escapeHtml(tokens[idx].content)}</span>`;
-  md.renderer.rules.math_block = (tokens, idx) =>
-    `<div class="math">\n${md.utils.escapeHtml(tokens[idx].content)}\n</div>\n`;
+  md.renderer.rules.math_block = (tokens, idx) => {
+    const line = tokens[idx].attrGet('data-line');
+    return `<div class="math"${line ? ` data-line="${line}"` : ''}>\n${md.utils.escapeHtml(tokens[idx].content)}\n</div>\n`;
+  };
 }
 
 function isSafeMathBoundary(code: number, md: MarkdownIt): boolean {
@@ -338,6 +383,7 @@ function mathBlockRule(state: any, startLine: number, endLine: number, silent: b
       const token = state.push('math_block', '', 0);
       token.content = content;
       token.block = true;
+      token.map = [startLine, startLine + 1];
       state.line = startLine + 1;
       return true;
     }
@@ -369,10 +415,11 @@ function mathBlockRule(state: any, startLine: number, endLine: number, silent: b
   token.content = content;
   token.block = true;
   state.line = closed ? nextLine + 1 : nextLine;
+  token.map = [startLine, state.line];
   return true;
 }
 
-function renderFence(token: { info: string; content: string }): string {
+function renderFence(token: { info: string; content: string; attrGet?: (name: string) => string | null }): string {
   const parts = token.info.trim().split(/\s+/).filter(Boolean);
   let ai = false;
   if (parts.length > 0 && parts[parts.length - 1].toLowerCase() === 'ai') {
@@ -382,7 +429,21 @@ function renderFence(token: { info: string; content: string }): string {
   const lang = parts[0] ?? '';
   const codeClass = lang ? ` class="language-${escapeAttribute(lang)}"` : '';
   const badge = ai ? AI_BADGE : '';
-  return `<pre${ai ? ' data-code-ai="true"' : ''}>${badge}<code${codeClass}>${escapeHtml(token.content)}</code></pre>\n`;
+  const line = token.attrGet ? token.attrGet('data-line') : null;
+  const lineAttr = line ? ` data-line="${escapeAttribute(line)}"` : '';
+  return `<pre${ai ? ' data-code-ai="true"' : ''}${lineAttr}>${badge}<code${codeClass}>${escapeHtml(token.content)}</code></pre>\n`;
+}
+
+function renderHtmlBlock(token: { content: string; attrGet?: (name: string) => string | null }): string {
+  const line = token.attrGet ? token.attrGet('data-line') : null;
+  if (!line) {
+    return token.content;
+  }
+  return token.content.replace(
+    /<([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/,
+    (_match: string, tag: string, attrs: string, selfClose: string) =>
+      `<${tag}${attrs} data-line="${escapeAttribute(line)}"${selfClose}>`,
+  );
 }
 
 function mentionRule(md: MarkdownIt): void {
@@ -437,30 +498,208 @@ function emojiRule(md: MarkdownIt, emojiMap: Map<string, string>): void {
   });
 }
 
-function transformBbcode(text: string): string {
-  const lines = text.split('\n');
-  const output: string[] = [];
-  let buffer: string[] = [];
-  let inFence = false;
-  const flush = (): void => {
-    if (buffer.length) {
-      output.push(transformBbcodeText(buffer.join('\n')));
-      buffer = [];
+function plainMapped(text: string, lineOffset = 0): MappedText {
+  let count = 1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) {
+      count += 1;
+    }
+  }
+  const lineMap = new Array<number>(count);
+  for (let i = 0; i < count; i += 1) {
+    lineMap[i] = i + lineOffset;
+  }
+  return { text, lineMap };
+}
+
+function splitLinesKeep(value: string): string[] {
+  const lines: string[] = [];
+  let start = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) === 10) {
+      lines.push(value.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  lines.push(value.slice(start));
+  return lines;
+}
+
+function mapLines(source: MappedText, scan: (text: string, from: number) => MappedEdit | null): MappedText {
+  const text = source.text;
+  const lineStarts = [0];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) {
+      lineStarts.push(i + 1);
+    }
+  }
+  const mappedAt = (offset: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return source.lineMap[lo] ?? source.lineMap[0] ?? 0;
+  };
+
+  let out = '';
+  const outMap: number[] = [];
+  let currentMap = source.lineMap[0] ?? 0;
+  let started = false;
+
+  const emit = (chunk: string, mapValue: number): void => {
+    if (!chunk) {
+      return;
+    }
+    out += chunk;
+    let pos = 0;
+    while (pos < chunk.length) {
+      if (!started) {
+        currentMap = mapValue;
+        started = true;
+      }
+      const nl = chunk.indexOf('\n', pos);
+      if (nl === -1) {
+        break;
+      }
+      outMap.push(currentMap);
+      started = false;
+      pos = nl + 1;
     }
   };
-  for (const line of lines) {
+
+  const emitSource = (from: number, to: number): void => {
+    let pos = from;
+    while (pos < to) {
+      const nl = text.indexOf('\n', pos);
+      const end = nl === -1 || nl >= to ? to : nl + 1;
+      emit(text.slice(pos, end), mappedAt(pos));
+      pos = end;
+    }
+  };
+
+  const emitReplacement = (edit: MappedEdit): void => {
+    const original = text.slice(edit.start, edit.end);
+    const replacementLines = splitLinesKeep(edit.replacement);
+    const originalLines = splitLinesKeep(original);
+    if (replacementLines.length === originalLines.length) {
+      let offset = edit.start;
+      for (let i = 0; i < replacementLines.length; i += 1) {
+        emit(replacementLines[i], mappedAt(offset));
+        offset += originalLines[i].length;
+      }
+      return;
+    }
+    emit(edit.replacement, mappedAt(edit.anchor ?? edit.start));
+  };
+
+  let cursor = 0;
+  while (cursor <= text.length) {
+    const edit = scan(text, cursor);
+    if (!edit) {
+      break;
+    }
+    if (edit.start > cursor) {
+      emitSource(cursor, edit.start);
+    }
+    emitReplacement(edit);
+    cursor = edit.end;
+    if (edit.end <= edit.start) {
+      if (cursor >= text.length) {
+        break;
+      }
+      emitSource(cursor, cursor + 1);
+      cursor += 1;
+    }
+  }
+  if (cursor < text.length) {
+    emitSource(cursor, text.length);
+  }
+  const trailing = started ? currentMap : outMap.length > 0 ? outMap[outMap.length - 1] : source.lineMap[0] ?? 0;
+  outMap.push(trailing);
+  return { text: out, lineMap: outMap };
+}
+
+function mapEachLine(source: MappedText, transform: (line: string, index: number) => string): MappedText {
+  let index = -1;
+  return mapLines(source, (text, from) => {
+    if (from >= text.length) {
+      return null;
+    }
+    index += 1;
+    const nl = text.indexOf('\n', from);
+    const end = nl === -1 ? text.length : nl;
+    return { start: from, end, replacement: transform(text.slice(from, end), index) };
+  });
+}
+
+function mappedRegexReplace(
+  source: MappedText,
+  pattern: RegExp,
+  replacer: (...args: any[]) => string,
+): MappedText {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const regex = new RegExp(pattern.source, flags);
+  return mapLines(source, (text, from) => {
+    regex.lastIndex = from;
+    const match = regex.exec(text);
+    if (!match) {
+      return null;
+    }
+    const replacement = replacer(match[0], ...match.slice(1), match.index, text);
+    const leading = /^\n*/.exec(match[0])![0].length;
+    return {
+      start: match.index,
+      end: match.index + match[0].length,
+      replacement,
+      anchor: match.index + leading,
+    };
+  });
+}
+
+function transformBbcode(source: MappedText): MappedText {
+  const lines = source.text.split('\n');
+  const outLines: string[] = [];
+  const outMap: number[] = [];
+  let buffer: string[] = [];
+  let bufferMap: number[] = [];
+  let inFence = false;
+  const flush = (): void => {
+    if (!buffer.length) {
+      return;
+    }
+    const result = transformBbcodeTextMapped({ text: buffer.join('\n'), lineMap: bufferMap });
+    const resultLines = result.text.split('\n');
+    for (let i = 0; i < resultLines.length; i += 1) {
+      outLines.push(resultLines[i]);
+      outMap.push(result.lineMap[i] ?? result.lineMap[result.lineMap.length - 1] ?? bufferMap[0] ?? 0);
+    }
+    buffer = [];
+    bufferMap = [];
+  };
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const mapLine = source.lineMap[i] ?? source.lineMap[source.lineMap.length - 1] ?? 0;
     if (/^\s*(```|~~~)/.test(line)) {
       flush();
       inFence = !inFence;
-      output.push(line);
+      outLines.push(line);
+      outMap.push(mapLine);
     } else if (inFence) {
-      output.push(line);
+      outLines.push(line);
+      outMap.push(mapLine);
     } else {
       buffer.push(line);
+      bufferMap.push(mapLine);
     }
   }
   flush();
-  return output.join('\n');
+  return { text: outLines.join('\n'), lineMap: outMap };
 }
 
 const SPOILER_BLOCK_OPEN = '<div class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">';
@@ -468,102 +707,110 @@ const SPOILER_INLINE_OPEN =
   '<span class="spoiled spoiler-blurred" role="button" tabindex="0" aria-label="显示隐藏内容">';
 
 // 块级 [spoiler] 由容器扫描处理，剩下的成对标签按行内渲染
-function replaceInlineSpoilers(text: string): string {
-  if (!/\[spoiler\]/i.test(text)) {
-    return text;
+function replaceInlineSpoilersMapped(source: MappedText): MappedText {
+  if (!/\[spoiler\]/i.test(source.text)) {
+    return source;
   }
-  return text.replace(
+  return mappedRegexReplace(
+    source,
     /(?<!!)\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,
     (_match: string, inner: string) => `${SPOILER_INLINE_OPEN}${inner}</span>`,
   );
 }
 
-function transformBbcodeText(text: string): string {
+function transformBbcodeTextMapped(source: MappedText): MappedText {
   const inlineCodes: string[] = [];
-  const withoutInlineCode = protectInlineCode(text, inlineCodes);
-  const withInlineCodeBbcode = protectInlineCodeBbcode(withoutInlineCode, inlineCodes);
+  const withInlineCode = protectInlineCodeMapped(source, inlineCodes);
+  const withInlineCodeBbcode = protectInlineCodeBbcodeMapped(withInlineCode, inlineCodes);
   const codeBlocks: string[] = [];
-  const withoutCode = withInlineCodeBbcode.replace(
+  const withoutCode = mappedRegexReplace(
+    withInlineCodeBbcode,
     /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[code\]([\s\S]*?)\[\/code\]/gi,
     (_match: string, lead: string, prefix: string, content: string) => {
       const continuation = prefixContinuation(prefix);
       const marker = prefixMarker(prefix);
-      const source = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
-      const index = codeBlocks.push(toCodeFence(source, continuation)) - 1;
+      const body = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
+      const index = codeBlocks.push(toCodeFence(body, continuation)) - 1;
       return `${lead}${marker ? `${marker}\n` : ''}\u0000SYC${index}\u0000`;
     },
   );
   const graphvizBlocks: string[] = [];
-  const withoutGraphviz = withoutCode.replace(
+  const withoutGraphviz = mappedRegexReplace(
+    withoutCode,
     /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[graphviz\]([\s\S]*?)\[\/graphviz\]/gi,
     (_match: string, lead: string, prefix: string, content: string) => {
       const continuation = prefixContinuation(prefix);
       const marker = prefixMarker(prefix);
-      const source = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
-      const html = wrapBlockHtml(toGraphvizPlaceholder(source), continuation);
+      const body = stripContinuation(content, continuation).replace(/^\n+|\n+$/g, '');
+      const html = wrapBlockHtml(toGraphvizPlaceholder(body), continuation);
       const index = graphvizBlocks.push(html) - 1;
       return `${lead}${marker ? `${marker}\n` : ''}\u0000GVZ${index}\u0000`;
     },
   );
-  const transformed = replaceInlineSpoilers(
-    transformContainerTags(
-      withoutGraphviz
-        .replace(
-          /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi,
-          (_match: string, lead: string, prefix: string, attrs: string, body: string) => {
-            const continuation = prefixContinuation(prefix);
-            const marker = prefixMarker(prefix);
-            const source = stripContinuation(body, continuation);
-            const html = wrapBlockHtml(renderPoll(attrs, source), continuation);
-            return `${lead}${marker ? `${marker}\n` : ''}${html}`;
-          },
-        )
-        .replace(
-          /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi,
-          (match: string, lead: string, prefix: string, attrs: string, inner: string) => {
-            if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
-              return match;
-            }
-            const carousel = renderImageCarousel(inner);
-            if (!carousel) {
-              return match;
-            }
-            const marker = prefixMarker(prefix);
-            const html = wrapBlockHtml(carousel, prefixContinuation(prefix));
-            return `${lead}${marker ? `${marker}\n` : ''}${html}`;
-          },
-        ),
-    ),
-  )
-    .split('\n')
-    .map(transformBbcodeLine)
-    .join('\n');
+  const withPoll = mappedRegexReplace(
+    withoutGraphviz,
+    /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[poll([^\]\n]*)\]([\s\S]*?)\[\/poll\]/gi,
+    (_match: string, lead: string, prefix: string, attrs: string, body: string) => {
+      const continuation = prefixContinuation(prefix);
+      const marker = prefixMarker(prefix);
+      const html = wrapBlockHtml(renderPoll(attrs, stripContinuation(body, continuation)), continuation);
+      return `${lead}${marker ? `${marker}\n` : ''}${html}`;
+    },
+  );
+  const withGrid = mappedRegexReplace(
+    withPoll,
+    /(^|\n)([ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)\[grid([^\]\n]*)\]([\s\S]*?)\[\/grid\]/gi,
+    (match: string, lead: string, prefix: string, attrs: string, inner: string) => {
+      if ((parseTagAttributes(attrs).mode ?? '').toLowerCase() !== 'carousel') {
+        return match;
+      }
+      const carousel = renderImageCarousel(inner);
+      if (!carousel) {
+        return match;
+      }
+      const marker = prefixMarker(prefix);
+      const html = wrapBlockHtml(carousel, prefixContinuation(prefix));
+      return `${lead}${marker ? `${marker}\n` : ''}${html}`;
+    },
+  );
+  const transformed = mapEachLine(
+    replaceInlineSpoilersMapped(transformContainerTagsMapped(withGrid)),
+    (line) => transformBbcodeLine(line),
+  );
   // 行内 [code] 与块级 [code] 分开处理，其余代码内容在行内规则之后再还原，避免其中的 BBCode / Markdown 被改写
-  return transformed
-    .replace(/\u0000SYC(\d+)\u0000/g, (_match: string, index: string) => codeBlocks[Number(index)])
-    .replace(/\u0000GVZ(\d+)\u0000/g, (_match: string, index: string) => graphvizBlocks[Number(index)])
-    .replace(/\u0000ICD(\d+)\u0000/g, (_match: string, index: string) => inlineCodes[Number(index)]);
+  const withoutCodeBlocks = mappedRegexReplace(
+    transformed,
+    /\u0000SYC(\d+)\u0000/g,
+    (_match: string, index: string) => codeBlocks[Number(index)],
+  );
+  const withoutGraphvizBlocks = mappedRegexReplace(
+    withoutCodeBlocks,
+    /\u0000GVZ(\d+)\u0000/g,
+    (_match: string, index: string) => graphvizBlocks[Number(index)],
+  );
+  return mappedRegexReplace(
+    withoutGraphvizBlocks,
+    /\u0000ICD(\d+)\u0000/g,
+    (_match: string, index: string) => inlineCodes[Number(index)],
+  );
 }
 
 // 行首的 [code] 交给块级处理，其余位置按站点的行内规则渲染为行内代码
-function protectInlineCodeBbcode(text: string, spans: string[]): string {
-  if (!/\[code\]/i.test(text)) {
-    return text;
+function protectInlineCodeBbcodeMapped(source: MappedText, spans: string[]): MappedText {
+  if (!/\[code\]/i.test(source.text)) {
+    return source;
   }
-  return text
-    .split('\n')
-    .map((line) => {
-      const startsBlock = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\[code\]/i.test(line);
-      const endsBlock = /\[\/code\][ \t]*$/i.test(line);
-      if (startsBlock && (!/\[\/code\]/i.test(line) || endsBlock)) {
-        return line;
-      }
-      return line.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, inner: string) => {
-        const index = spans.push(inlineCodeSpan(inner)) - 1;
-        return `\u0000ICD${index}\u0000`;
-      });
-    })
-    .join('\n');
+  return mapEachLine(source, (line) => {
+    const startsBlock = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?\[code\]/i.test(line);
+    const endsBlock = /\[\/code\][ \t]*$/i.test(line);
+    if (startsBlock && (!/\[\/code\]/i.test(line) || endsBlock)) {
+      return line;
+    }
+    return line.replace(/(?<!!)\[code\]([\s\S]*?)\[\/code\]/gi, (_match: string, inner: string) => {
+      const index = spans.push(inlineCodeSpan(inner)) - 1;
+      return `\u0000ICD${index}\u0000`;
+    });
+  });
 }
 
 function inlineCodeSpan(content: string): string {
@@ -576,14 +823,11 @@ function inlineCodeSpan(content: string): string {
   return `${ticks}${pad}${content}${pad}${ticks}`;
 }
 
-function protectInlineCode(text: string, spans: string[]): string {
-  let result = '';
-  let index = 0;
-  while (index < text.length) {
-    if (text[index] !== '`') {
-      result += text[index];
-      index += 1;
-      continue;
+function protectInlineCodeMapped(source: MappedText, spans: string[]): MappedText {
+  return mapLines(source, (text, from) => {
+    const index = text.indexOf('`', from);
+    if (index === -1) {
+      return null;
     }
     let run = 0;
     while (text[index + run] === '`') {
@@ -591,16 +835,12 @@ function protectInlineCode(text: string, spans: string[]): string {
     }
     const close = findClosingBackticks(text, index + run, run);
     if (close === -1) {
-      result += text.slice(index, index + run);
-      index += run;
-      continue;
+      return { start: index, end: index + run, replacement: text.slice(index, index + run) };
     }
     const end = close + run;
     spans.push(text.slice(index, end));
-    result += `\u0000ICD${spans.length - 1}\u0000`;
-    index = end;
-  }
-  return result;
+    return { start: index, end, replacement: `\u0000ICD${spans.length - 1}\u0000` };
+  });
 }
 
 function findClosingBackticks(text: string, from: number, runLength: number): number {
@@ -680,15 +920,12 @@ interface ContainerFrame {
 
 // 容器标签只有出现在「块内容起点」（行首，或 `>` / 列表符号之后）才开启块级，
 // 站点用 markdown-it 的块级规则解析这些标签；行内写法按原样保留
-function transformContainerTags(text: string): string {
-  if (!/\[(?:quote|details|center|excerpt|indent|grid|wrap|spoiler)(?:[=\s\]]|$)/i.test(text)) {
-    return text;
+function transformContainerTagsMapped(source: MappedText): MappedText {
+  if (!/\[(?:quote|details|center|excerpt|indent|grid|wrap|spoiler)(?:[=\s\]]|$)/i.test(source.text)) {
+    return source;
   }
   const stack: ContainerFrame[] = [];
-  return text
-    .split('\n')
-    .map((line) => transformContainerLine(line, stack))
-    .join('\n');
+  return mapEachLine(source, (line) => transformContainerLine(line, stack));
 }
 
 function blockContinuation(line: string, index: number): string | undefined {

@@ -24,7 +24,7 @@ function loadViz(extensionPath: string): Promise<VizInstance> {
 }
 
 const GRAPHVIZ_BLOCK =
-  /<div class="graphviz-wrapper"><div class="graphviz-diagram"><pre class="graphviz-source">([\s\S]*?)<\/pre><\/div><\/div>/g;
+  /<div class="graphviz-wrapper"([^>]*)><div class="graphviz-diagram"><pre class="graphviz-source">([\s\S]*?)<\/pre><\/div><\/div>/g;
 
 export async function renderGraphvizBlocks(html: string, extensionPath: string): Promise<string> {
   if (!html.includes('class="graphviz-wrapper"')) {
@@ -40,15 +40,16 @@ export async function renderGraphvizBlocks(html: string, extensionPath: string):
   let last = 0;
   for (const match of html.matchAll(GRAPHVIZ_BLOCK)) {
     const index = match.index ?? 0;
+    const attrs = match[1];
     pieces.push(html.slice(last, index));
-    const source = decodeHtml(match[1]);
+    const source = decodeHtml(match[2]);
     try {
       const svg = extractSvg(await viz.renderString(source, { format: 'svg' }));
-      pieces.push(`<div class="graphviz-wrapper"><div class="graphviz-diagram">${svg}</div></div>`);
+      pieces.push(`<div class="graphviz-wrapper"${attrs}><div class="graphviz-diagram">${svg}</div></div>`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       pieces.push(
-        `<div class="graphviz-wrapper"><div class="graphviz-diagram graphviz-error"><pre class="graphviz-source">${match[1]}</pre><p class="graphviz-error-text">Graphviz 渲染失败：${escapeHtml(message)}</p></div></div>`,
+        `<div class="graphviz-wrapper"${attrs}><div class="graphviz-diagram graphviz-error"><pre class="graphviz-source">${match[2]}</pre><p class="graphviz-error-text">Graphviz 渲染失败：${escapeHtml(message)}</p></div></div>`,
       );
     }
     last = index + match[0].length;

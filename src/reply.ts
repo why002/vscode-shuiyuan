@@ -111,7 +111,7 @@ export async function tempReplyToTopicCommand(
   }
 }
 
-async function promptReplyTarget(
+export async function promptReplyTarget(
   api: DiscourseApi,
   prompt: { title: string; prompt: string },
 ): Promise<ReplyTarget | undefined> {

@@ -438,7 +438,83 @@
       refreshToc();
       renderMath();
       window.scrollTo(0, Math.min(previous, document.body.scrollHeight));
+    } else if (data.type === 'scrollToLine' && typeof data.line === 'number') {
+      scrollToSourceLine(data.line);
     }
+  });
+
+  function blockForLine(line) {
+    const nodes = content.querySelectorAll('[data-line]');
+    let best = null;
+    let bestLine = -Infinity;
+    Array.prototype.forEach.call(nodes, function (node) {
+      const value = parseInt(node.getAttribute('data-line'), 10);
+      if (isNaN(value) || value > line) {
+        return;
+      }
+      if (value >= bestLine) {
+        best = node;
+        bestLine = value;
+      }
+    });
+    return best;
+  }
+
+  function scrollToSourceLine(line) {
+    const target = blockForLine(line);
+    if (!target) {
+      return;
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.remove('preview-sync-target');
+    void target.offsetWidth;
+    target.classList.add('preview-sync-target');
+    setTimeout(function () {
+      target.classList.remove('preview-sync-target');
+    }, 1200);
+  }
+
+  function blockElementOf(target) {
+    if (!target) {
+      return null;
+    }
+    const direct = target.closest ? target.closest('[data-line]') : null;
+    if (direct) {
+      return direct;
+    }
+    const nodes = content.querySelectorAll('[data-line]');
+    let previous = null;
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      if (node === target || node.contains(target)) {
+        return node;
+      }
+      if (node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        previous = node;
+      } else {
+        break;
+      }
+    }
+    return previous;
+  }
+
+  document.addEventListener('dblclick', function (event) {
+    const target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('.preview-toc, .preview-toc-toggle, .bbcode-carousel__controls, button')) {
+      return;
+    }
+    const block = blockElementOf(target);
+    if (!block) {
+      return;
+    }
+    const line = parseInt(block.getAttribute('data-line'), 10);
+    if (isNaN(line)) {
+      return;
+    }
+    vscode.postMessage({ type: 'reveal', line: line });
   });
 
   document.addEventListener('click', function (event) {

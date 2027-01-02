@@ -4,14 +4,17 @@ import { DiscourseApi } from './api';
 import { AuthService, ensureLoggedIn } from './auth';
 import { describeApiError, showApiError } from './errors';
 import { parseFrontmatter, writeFrontmatter } from './frontmatter';
-import { isPostFile, resolveDocument } from './postFile';
+import { isPostFile, createReplyFile, hasPostLinkage, resolveDocument } from './postFile';
 import { computePublishDefaults, Publisher } from './publish';
 import { PublishDialog } from './publishDialog';
+import { promptReplyTarget } from './reply';
 import { getTempDraftsRoot, isTempDraft } from './tempDrafts';
 
 const PUBLISH_AT_KEY = 'publish_at';
 const CHECK_INTERVAL_MS = 15_000;
 const OVERDUE_GRACE_MS = 60_000;
+
+export type ScheduleKind = 'topic' | 'reply';
 
 interface ScheduleEntry {
   key: string;
@@ -105,6 +108,11 @@ function toPositiveInt(value: unknown): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+function matchesKind(data: Record<string, unknown>, kind: ScheduleKind): boolean {
+  const reply = toPositiveInt(data.reply_to) !== undefined;
+  return kind === 'reply' ? reply : !reply;
+}
+
 export class PublishScheduler implements vscode.Disposable {
   private readonly entries = new Map<string, ScheduleEntry>();
   private readonly asked = new Set<string>();
@@ -169,6 +177,128 @@ export class PublishScheduler implements vscode.Disposable {
     this.scheduleDialog?.dispose();
     this.scheduleDialog = undefined;
     this.statusItem.dispose();
+  }
+
+  async scheduleForKind(kind: ScheduleKind): Promise<void> {
+    const active = vscode.window.activeTextEditor?.document;
+    if (active && (await isPostFile(active))) {
+      try {
+        if (matchesKind(parseFrontmatter(active.getText()).data, kind)) {
+          await this.scheduleCommand(active);
+          return;
+        }
+      } catch {
+        // frontmatter 无法解析时仍允许从列表中选择其他文件
+      }
+    }
+
+    if (kind === 'reply') {
+      await this.scheduleNewReplyCommand();
+      return;
+    }
+
+    const candidates = await this.collectScheduleCandidates(kind);
+    if (candidates.length === 0) {
+      await vscode.window.showWarningMessage('没有找到可定时发布的主题帖（.shuiyuan）');
+      return;
+    }
+    interface CandidateItem extends vscode.QuickPickItem {
+      uri: vscode.Uri;
+    }
+    const pick = await vscode.window.showQuickPick<CandidateItem>(
+      candidates.map((candidate) => ({
+        label: entryTitle(candidate.data, candidate.uri),
+        description: this.displayPath(candidate.uri),
+        uri: candidate.uri,
+      })),
+      {
+        title: '定时发布主题帖',
+        placeHolder: '选择要定时发布的文件',
+      },
+    );
+    if (pick) {
+      await this.scheduleCommand(pick.uri);
+    }
+  }
+
+  private async scheduleNewReplyCommand(): Promise<void> {
+    const draft = await this.activeUnlinkedDraft();
+    if (!(await ensureLoggedIn(this.auth))) {
+      return;
+    }
+    try {
+      const target = await promptReplyTarget(this.api, {
+        title: '定时发布回复贴',
+        prompt: '粘贴要回复的主题链接或 ID，确认后创建回复草稿并设置定时发布',
+      });
+      if (!target) {
+        return;
+      }
+      let uri: vscode.Uri;
+      if (draft && !draft.isClosed) {
+        const updates: Record<string, unknown> = {};
+        if (target.title) {
+          updates.topic_title = target.title;
+        }
+        updates.reply_to = target.topicId;
+        await writeFrontmatter(draft, updates);
+        await vscode.window.showTextDocument(draft);
+        uri = draft.uri;
+        this.log(`已将当前草稿设为回复「${target.title || `主题 ${target.topicId}`}」`);
+      } else {
+        const document = await createReplyFile(target.topicId, target.title);
+        uri = document.uri;
+        this.log(`已创建回复草稿 topic=${target.topicId}`);
+      }
+      await this.scheduleCommand(uri);
+    } catch (error) {
+      await showApiError(error, this.auth, this.log);
+    }
+  }
+
+  private async activeUnlinkedDraft(): Promise<vscode.TextDocument | undefined> {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !(await isPostFile(editor.document))) {
+      return undefined;
+    }
+    try {
+      const data = parseFrontmatter(editor.document.getText()).data;
+      return hasPostLinkage(data) ? undefined : editor.document;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async collectScheduleCandidates(
+    kind: ScheduleKind,
+  ): Promise<{ uri: vscode.Uri; data: Record<string, unknown> }[]> {
+    const uris: vscode.Uri[] = [];
+    try {
+      uris.push(...(await vscode.workspace.findFiles('**/*.shuiyuan')));
+    } catch {
+      // 未打开工作区时没有可选择的帖子
+    }
+    uris.push(...(await this.listTempDraftFiles()));
+    const seen = new Set<string>();
+    const results: { uri: vscode.Uri; data: Record<string, unknown> }[] = [];
+    for (const uri of uris) {
+      const key = entryKey(uri);
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      try {
+        const bytes = await vscode.workspace.fs.readFile(uri);
+        const data = parseFrontmatter(new TextDecoder('utf-8').decode(bytes)).data;
+        if (matchesKind(data, kind)) {
+          results.push({ uri, data });
+        }
+      } catch {
+        // 跳过无法读取或解析的文件
+      }
+    }
+    results.sort((a, b) => this.displayPath(a.uri).localeCompare(this.displayPath(b.uri), 'zh-CN'));
+    return results;
   }
 
   async scheduleCommand(arg?: unknown): Promise<void> {

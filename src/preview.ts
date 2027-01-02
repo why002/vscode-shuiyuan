@@ -30,6 +30,7 @@ export class PreviewManager implements vscode.Disposable {
   private builtSite?: string;
   private remoteImages?: RemoteImageCache;
   private imageRetryAt = new Map<string, number>();
+  private lastEmptyClick?: { at: number; position: vscode.Position };
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -122,6 +123,51 @@ export class PreviewManager implements vscode.Disposable {
     this.panel?.dispose();
   }
 
+  onEditorSelectionChanged(event: vscode.TextEditorSelectionChangeEvent): void {
+    if (!this.panel || !this.currentUri) {
+      return;
+    }
+    if (event.kind !== vscode.TextEditorSelectionChangeKind.Mouse) {
+      return;
+    }
+    if (event.textEditor.document.uri.toString() !== this.currentUri) {
+      return;
+    }
+    const selection = event.selections[0];
+    if (!selection) {
+      return;
+    }
+    if (selection.isEmpty) {
+      this.lastEmptyClick = { at: Date.now(), position: selection.active };
+      return;
+    }
+    const click = this.lastEmptyClick;
+    this.lastEmptyClick = undefined;
+    if (!click || Date.now() - click.at > 600 || !selection.contains(click.position)) {
+      return;
+    }
+    void this.panel.webview.postMessage({ type: 'scrollToLine', line: selection.start.line });
+  }
+
+  private async revealSourceLine(line: number): Promise<void> {
+    const document = this.currentDocument;
+    if (!document) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(Math.floor(line), Math.max(0, document.lineCount - 1)));
+    const visible = vscode.window.visibleTextEditors.find(
+      (editor) => editor.document.uri.toString() === document.uri.toString(),
+    );
+    const editor = await vscode.window.showTextDocument(document, {
+      viewColumn: visible?.viewColumn ?? vscode.ViewColumn.One,
+      preserveFocus: false,
+      preview: false,
+    });
+    const position = new vscode.Position(clamped, 0);
+    editor.selection = new vscode.Selection(position, position);
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+  }
+
   private ensurePanel(): void {
     if (this.panel) {
       return;
@@ -146,7 +192,7 @@ export class PreviewManager implements vscode.Disposable {
         this.clearPanel();
       }
     });
-    panel.webview.onDidReceiveMessage(async (message: { type?: string; href?: string }) => {
+    panel.webview.onDidReceiveMessage(async (message: { type?: string; href?: string; line?: number }) => {
       if (message?.type === 'open' && typeof message.href === 'string') {
         try {
           const uri = vscode.Uri.parse(message.href);
@@ -159,6 +205,8 @@ export class PreviewManager implements vscode.Disposable {
         } catch (error) {
           this.log(`打开链接失败：${error instanceof Error ? error.message : String(error)}`);
         }
+      } else if (message?.type === 'reveal' && typeof message.line === 'number') {
+        await this.revealSourceLine(message.line);
       }
     });
     panel.webview.html = this.buildHtml('<p class="preview-placeholder">正在加载预览…</p>');
@@ -203,9 +251,12 @@ export class PreviewManager implements vscode.Disposable {
 
     const siteUrl = getSiteUrl();
     let bodyText = '';
+    let bodyLineOffset = 0;
     let errorText: string | undefined;
     try {
-      bodyText = parseFrontmatter(document.getText()).body;
+      const parsed = parseFrontmatter(document.getText());
+      bodyText = parsed.body;
+      bodyLineOffset = document.positionAt(parsed.endOffset).line;
     } catch (error) {
       errorText = error instanceof Error ? error.message : String(error);
     }
@@ -249,7 +300,14 @@ export class PreviewManager implements vscode.Disposable {
         }
         return vscode.Uri.file(source.filePath).toString();
       };
-      html = renderPostMarkdown(bodyText, { emojiMap: this.emojiMap, siteUrl, resolveImage, resolveLink, hashtags });
+      html = renderPostMarkdown(bodyText, {
+        emojiMap: this.emojiMap,
+        siteUrl,
+        resolveImage,
+        resolveLink,
+        hashtags,
+        lineOffset: bodyLineOffset,
+      });
       html = await renderGraphvizBlocks(html, this.context.extensionUri.fsPath);
     }
 
