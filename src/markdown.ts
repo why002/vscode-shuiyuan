@@ -481,21 +481,37 @@ function emojiRule(md: MarkdownIt, emojiMap: Map<string, string>): void {
     if (state.src.charCodeAt(start) !== 0x3a) {
       return false;
     }
-    const match = /^:([A-Za-z0-9_+-]{1,64}):/.exec(state.src.slice(start));
+    const match = /^:([A-Za-z0-9_+-]{1,64})(?::(t[2-6]))?:/.exec(state.src.slice(start));
     if (!match) {
       return false;
     }
-    const url = emojiMap.get(match[1]);
+    const name = match[1];
+    const tone = match[2];
+    const base = emojiMap.get(name);
+    if (!base) {
+      return false;
+    }
+    const url = tone ? tonedEmojiUrl(base, tone) : base;
     if (!url) {
       return false;
     }
+    const label = tone ? `:${name}:${tone}:` : `:${name}:`;
     if (!silent) {
       const token = state.push('html_inline', '', 0);
-      token.content = `<img class="emoji" src="${escapeAttribute(url)}" alt=":${match[1]}:" title=":${match[1]}:" loading="lazy">`;
+      token.content = `<img class="emoji" src="${escapeAttribute(url)}" alt="${label}" title="${label}" loading="lazy">`;
     }
     state.pos = start + match[0].length;
     return true;
   });
+}
+
+// Discourse 的肤色后缀 t2-t6 对应 /images/emoji/<set>/<name>/tone.png，自定义表情不支持肤色
+function tonedEmojiUrl(url: string, tone: string): string | undefined {
+  const match = /^(.*\/images\/emoji\/[^/]+\/)([^/?#]+?)\.([A-Za-z0-9]+)(\?[^#]*)?$/.exec(url);
+  if (!match) {
+    return undefined;
+  }
+  return `${match[1]}${match[2]}/${tone}.${match[3]}${match[4] ?? ''}`;
 }
 
 function plainMapped(text: string, lineOffset = 0): MappedText {
